@@ -18,7 +18,7 @@ const now = Date.now(), from = now - hours * 3600000;
 const kw = t => new Date(t + 3 * 3600000).toISOString().slice(5, 16).replace('T', ' ');
 const rows = [];
 for (const e of (last?.events || [])) {
-  const t = Date.parse(e.d); if (t < from || t > now || e.i === 'Holiday') continue;
+  const t = Date.parse(e.d); if (t < from || t > now || e.i === 'Holiday' || e.m) continue;
   if (/Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction/i.test(e.t)) continue;
   const k = e.d + '|' + e.c + '|' + e.t, f = first.get(k);
   rows.push({ when: kw(t), imp: e.i, ev: `${e.c} ${e.t}`, f: e.f, a: f?.a ?? '—', delay: f ? Math.round((f.at - t) / 6000) / 10 + ' min' : 'MISSING' });
