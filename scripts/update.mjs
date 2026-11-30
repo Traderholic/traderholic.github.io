@@ -41,18 +41,22 @@ async function fetchFF() {
   // week that just ended. ForexFactory's week page always has the right week, so for the current and the
   // next week, whichever the feeds do not cover is filled from that page.
   const DAY = 864e5;
+  const masked = new Map();
   for (const S of [weekSunday(0), weekSunday(1)]) {
+    const page = fetchFFWeek(S);
+    page.forEach(e => { if (e.m) masked.set(keyOf(e), e.m); });
     const s0 = S.getTime() + DAY, s1 = S.getTime() + 6 * DAY; // Monday..Saturday of that week
     if (events.some(e => { const t = Date.parse(e.d); return t >= s0 && t < s1; })) continue;
     const have = new Set(events.map(keyOf));
     let n = 0;
-    for (const e of fetchFFWeek(S)) {
+    for (const e of page) {
       const t = Date.parse(e.d);
       if (t < S.getTime() - DAY / 2 || t >= S.getTime() + 7 * DAY + DAY / 2 || !CURRENCIES.has(e.c) || have.has(keyOf(e))) continue;
       events.push(e); n++;
     }
     console.log('calendar week from page', S.toISOString().slice(0, 10), n);
   }
+  events.forEach(e => { const m = masked.get(keyOf(e)); if (m) e.m = m; });
   const seen = new Set();
   return events.filter(e => { const k = keyOf(e); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.d.localeCompare(b.d));
 }
@@ -143,7 +147,10 @@ function fetchFFWeek(sun) {
       const o = m[0], g = k => (o.match(new RegExp('"' + k + '":"((?:[^"\\\\]|\\\\.)*)"')) || [])[1];
       const dl = +(o.match(/"dateline":(\d+)/) || [])[1], name = g('name'), cur = g('currency'), imp = IMPN[g('impactName')];
       if (!dl || !name || !cur || !imp) continue;
-      out.push({ t: un(name).trim(), c: cur, d: new Date(dl * 1000).toISOString(), i: imp, f: un(g('forecast') || '').trim(), p: un(g('previous') || '').trim() });
+      const ev = { t: un(name).trim(), c: cur, d: new Date(dl * 1000).toISOString(), i: imp, f: un(g('forecast') || '').trim(), p: un(g('previous') || '').trim() };
+      // "All Day" / "Tentative" items carry a placeholder clock time in ForexFactory's data: keep the label instead
+      if (/"timeMasked":true/.test(o)) ev.m = un(g('timeLabel') || 'Tentative');
+      out.push(ev);
     }
     console.log('ff week page', url, out.length);
   } catch (e) { console.log('ff week page', String(e.message || e).slice(0, 100)); }
@@ -451,7 +458,7 @@ async function pushAlerts() {
   const now = Date.now(); let changed = false;
   for (const [k, t] of Object.entries(log.sent)) if (now - Date.parse(t) > 4 * 86400000) { delete log.sent[k]; changed = true; }
   const cal = (await readJson('data/calendar.json'))?.events || [];
-  const hi = cal.filter(e => e.i === 'High');
+  const hi = cal.filter(e => e.i === 'High' && !e.m);
   const byTime = new Map(); hi.forEach(e => { const k = e.d; if (!byTime.has(k)) byTime.set(k, []); byTime.get(k).push(e); });
   for (const [d, list] of byTime) {
     const t = Date.parse(d);
@@ -626,7 +633,7 @@ async function publish(msg) {
 await mkdir('data', { recursive: true });
 if (process.argv.includes('--cal-test')) {
   const ev = await fetchFF(); const by = {}; ev.forEach(e => { by[e.d.slice(0, 10)] = (by[e.d.slice(0, 10)] || 0) + 1; }); console.log(by);
-  for (const e of ev.filter(e => e.i !== 'Low' && Date.parse(e.d) > Date.now() - 864e5 && Date.parse(e.d) < Date.now() + 8 * 864e5)) console.log('EV|' + e.d + '|' + e.i + '|' + e.c + '|' + e.t);
+  for (const e of ev.filter(e => e.i !== 'Low' && Date.parse(e.d) > Date.now() - 864e5 && Date.parse(e.d) < Date.now() + 8 * 864e5)) console.log('EV|' + e.d + '|' + e.i + '|' + e.c + '|' + e.t + (e.m ? '|' + e.m : ''));
 } else if (process.argv.includes('--week-test')) {
   const w = fetchFFWeek(weekSunday(0)).filter(e => CURRENCIES.has(e.c)); console.log('this week', weekSunday(0).toISOString(), w.length); for (const e of w.filter(e => e.i !== 'Low')) console.log(e.d, e.i, e.c, e.t, e.f, e.p);
 } else if (process.argv.includes('--ff-test')) {

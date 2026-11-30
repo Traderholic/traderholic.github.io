@@ -4,9 +4,7 @@ jobs:
   d:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          curl -s --compressed -m 20 -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36' -H 'Accept-Language: en-US' 'https://www.forexfactory.com/calendar?day=nov30.2026' > d.html
-          grep -o '"name":"German Prelim CPI[^{}]*' d.html | head -2 | cut -c1-1200
-          echo ---; grep -o '"timeLabel":"[^"]*"' d.html | sort | uniq -c
-          echo ---; curl -s https://nfs.faireconomy.media/ff_calendar_thisweek.json | grep -o '"date":"[^"]*:[0-9][0-9]:00' | awk -F: '{print $2}' | sort | uniq -c
-          curl -s https://nfs.faireconomy.media/ff_calendar_thisweek.json | grep -o '{"title":"[^}]*:29:00[^}]*}'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/update.mjs --cal-test
