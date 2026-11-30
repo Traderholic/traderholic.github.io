@@ -1613,7 +1613,7 @@ function renderCalendar(){
   let list=CAL.filter(e=>e.ts>=startToday);
   if(calImp==='high')list=list.filter(e=>e.i==='High'||e.i==='Holiday');
   else if(calImp==='med')list=list.filter(e=>e.i!=='Low');
-  const nextHi=CAL.find(e=>e.i==='High'&&e.ts>=now-5*60000);
+  const nextHi=CAL.find(e=>e.i==='High'&&!e.m&&e.ts>=now-5*60000);
   // hero card (updated before any early return so it never stays on a dash)
   NEXT_HI=nextHi?nextHi.ts:0;tickNewsCd();
   if(nextHi){const p=kwParts(nextHi.ts);document.getElementById('stNews').textContent=nextHi.c+' · '+nextHi.t;
@@ -1623,15 +1623,15 @@ function renderCalendar(){
   const groups=[];list.forEach(e=>{const p=kwParts(e.ts),k=p.y+'-'+p.m+'-'+p.d;let g=groups[groups.length-1];if(!g||g.k!==k){g={k,p,items:[]};groups.push(g);}g.items.push(e);});
   box.innerHTML=groups.map(g=>`<div class="cal-day"><div class="cal-dh"><span class="cal-date"><b>${g.p.d}</b><span>${AR_MONTHS[g.p.m]}</span></span><span class="dname">${AR_DAYS[g.p.wd]}</span>${g.k===todayKey?'<span class="today">اليوم</span>':''}<span class="cnt">${g.items.length===1?'خبر واحد':g.items.length===2?'خبرين':g.items.length+(g.items.length<11?' أخبار':' خبر')}</span></div>`+
     g.items.map(e=>{const p=kwParts(e.ts),cls=['cal-row',IMP[e.i]||'lo'];if(e.ts<now-5*60000)cls.push('past');if(nextHi&&e===nextHi)cls.push('next');
-      const soon=(e.ts>now&&e.ts-now<3*3600000)?`<span class="soon">بعد ${dur(e.ts-now)}</span>`:'';
+      const soon=(!e.m&&e.ts>now&&e.ts-now<3*3600000)?`<span class="soon">بعد ${dur(e.ts-now)}</span>`:'';
       let act='';
       if(e.i!=='Holiday'&&guideFor(e).g.up!==null){
         const r=resultOf(e),gd=guideFor(e);let c='';
         if(r&&(r.dir==='up'||r.dir==='down'))c=(r.dir==='up'?gd.up:gd.down)[0][1];
-        act=e.a?`<span class="ac ${c}"><small>الفعلي</small><b>${esc(e.a)}</b></span>`:(e.ts<now-60000?`<span class="ac wait"><small>الفعلي</small><b>…</b></span>`:`<span class="ac"><small>الفعلي</small><b>—</b></span>`);
+        act=e.a?`<span class="ac ${c}"><small>الفعلي</small><b>${esc(e.a)}</b></span>`:(!e.m&&e.ts<now-60000?`<span class="ac wait"><small>الفعلي</small><b>…</b></span>`:`<span class="ac"><small>الفعلي</small><b>—</b></span>`);
       }
       const fpv=e.i==='Holiday'?'':`<span class="fpv">${act}<span class="fc"><small>المتوقع</small><b>${e.f?esc(e.f):'—'}</b></span><span><small>السابق</small><b>${e.p?esc(e.p):'—'}</b></span></span>`;
-      const row=`<span class="tm">${e.i==='Holiday'?'—':p.hh+':'+p.mm}</span><span class="cur"><i class="imp ${IMP[e.i]||'lo'}" aria-label="${e.i}"></i>${esc(e.c)}</span><span class="ttl">${esc(e.t)}${soon}</span>${fpv}`;
+      const row=`<span class="tm">${e.i==='Holiday'?'—':e.m?'<small style="font-size:.72em;line-height:1.2;display:inline-block">'+(/all day/i.test(e.m)?'خلال اليوم':'غير محدد')+'</small>':p.hh+':'+p.mm}</span><span class="cur"><i class="imp ${IMP[e.i]||'lo'}" aria-label="${e.i}"></i>${esc(e.c)}</span><span class="ttl">${esc(e.t)}${soon}</span>${fpv}`;
       if(e.i==='Holiday')return `<div class="${cls.join(' ')}">${row}<span></span></div>`;
       return `<details class="cal-item" data-k="${esc(e.d+e.t)}"${(openState.has(e.d+e.t)?openState.get(e.d+e.t):e.i==='High')?' open':''}><summary class="${cls.join(' ')}">${row}<span class="chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></summary><div class="cal-more">${guideHtml(e)}</div></details>`;}).join('')+`</div>`).join('');
 }
@@ -1682,7 +1682,7 @@ function writeDismissed(v){try{localStorage.setItem('th_alert_dismissed',v);}cat
 function renderAlert(){
   const el=document.getElementById('newsAlert');if(!el)return;
   const now=Date.now();
-  const ev=CAL.filter(e=>e.i==='High'&&e.ts>now-15*60000&&e.ts<now+60*60000);
+  const ev=CAL.filter(e=>e.i==='High'&&!e.m&&e.ts>now-15*60000&&e.ts<now+60*60000);
   if(!ev.length){el.hidden=true;return;}
   const first=ev[0],key=first.d+first.t;
   if(readDismissed()===key){el.hidden=true;return;}
@@ -1827,7 +1827,7 @@ function renderRecap(){
       return `<div class="rc-row${e.i==='High'?' hi':''}"><div class="when"><b>${AR_DAYS[p.wd]}</b><small>${p.hh}:${p.mm}</small></div>
         <div class="what"><span class="ev"><em>${esc(e.c)}</em> ${esc(e.t)}</span><span class="num">الفعلي <b><bdi dir="ltr">${esc(e.a)}</bdi></b>${e.f?` · المتوقع <bdi dir="ltr">${esc(e.f)}</bdi>`:''} ${verdict}</span>${fx?`<span class="fxs">${fx}</span>`:''}</div></div>`;}).join('')+'</div>';
   }else{
-    const nx=CAL.find(e=>e.i==='High'&&e.ts>now&&!SPEECH_RE.test(e.t));
+    const nx=CAL.find(e=>e.i==='High'&&!e.m&&e.ts>now&&!SPEECH_RE.test(e.t));
     document.getElementById('rcRes').innerHTML='<div class="rc-empty-box"><p>لسّا ما صدر خبر قوي هالأسبوع.</p>'+(nx?`<p>أول خبر قوي: <b dir="ltr">${esc(nx.c+' · '+nx.t)}</b><br>${kwDayLabel(nx.ts)} الساعة ${kwParts(nx.ts).hh}:${kwParts(nx.ts).mm} بتوقيت الكويت</p><a href="#calendar">روح للأخبار المهمة ←</a>`:'')+'</div>';
   }
   // earnings
