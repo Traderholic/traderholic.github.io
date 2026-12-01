@@ -300,7 +300,7 @@ const FEEDS = {
   markets: {
     primary: windows(MKT_Q),
     bing: [bnews('وول ستريت الأسهم الأمريكية'), bnews('الفيدرالي الأمريكي الفائدة')],
-    extra: [{ url: 'https://sa.investing.com/rss/news_25.rss', source: 'Investing.com', filter: /وول ستريت|الأسهم الأمريكية|الأمريكي|ناسداك|داو جونز|إس آند بي|S&P|Nasdaq|Dow|الفيدرالي|سهم|أسهم/ }],
+    extra: [{ url: 'https://sa.investing.com/rss/news_25.rss', source: 'Investing.com', filter: x => /وول ستريت|الأسهم الأمريكية|الأمريكي|الأمريكية|ناسداك|داو جونز|إس آند بي|S&P|Nasdaq|Dow|الفيدرالي/.test(x) || (/سهم|أسهم/.test(x) && !/مؤشرات الأسهم في|السعودي|تاسي|بورصة|الخليج|مصر|الكويت|دبي|أبوظبي|قطر/.test(x)) }],
     fallback: [{ url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', source: 'CNBC' }]
   }
 };
@@ -316,9 +316,9 @@ async function news() {
   for (const [key, cfg] of Object.entries(FEEDS)) {
     let items = [], fetched = 0;
     // several independent sources every time, so one refusing never leaves the section stale
-    for (const url of [...cfg.primary, ...(cfg.bing || [])]) { try { const got = parseRss(await getRetry(url)); fetched += got.length; items.push(...got); } catch (e) { console.log('news', key, String(e.message || e).slice(0, 120)); } }
+    for (const url of [...cfg.primary, ...(cfg.bing || [])]) { try { if (url.includes('news.google.com')) await sleep(1500); const got = parseRss(await getRetry(url)); fetched += got.length; items.push(...got); } catch (e) { console.log('news', key, String(e.message || e).slice(0, 120)); } }
     for (const f of cfg.extra || []) {
-      try { let more = parseRss(await get(f.url), f.source); if (f.filter) more = more.filter(x => f.filter.test(x.t)); fetched += more.length; items.push(...more); }
+      try { let more = parseRss(await get(f.url), f.source); if (f.filter) more = more.filter(x => typeof f.filter === 'function' ? f.filter(x.t) : f.filter.test(x.t)); fetched += more.length; items.push(...more); }
       catch (e) { console.log('news extra', key, String(e.message || e).slice(0, 120)); }
     }
     if (items.length < 6) {
@@ -708,7 +708,7 @@ if (process.argv.includes('--cal-test')) {
       await sentiment().catch(e => console.log('sentiment failed', e));
       await publish('data: recap and sentiment');
     }
-    if (Date.now() - lastNews > 3 * 60000) {
+    if (Date.now() - lastNews > 4 * 60000) {
       lastNews = Date.now();
       await news().catch(e => console.log('news failed', e));
       await publish('data: news update');
