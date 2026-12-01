@@ -867,7 +867,7 @@ a.scard{text-decoration:none;color:inherit}
         <div>
           <span class="tag">LATEST NEWS</span>
           <h2 id="nwTitle">آخر الأخبار</h2>
-          <p class="sub">أحدث العناوين من المصادر الإخبارية، تتحدّث تلقائياً كل ربع ساعة. اضغط على أي خبر عشان تقرأه من مصدره.</p>
+          <p class="sub">أحدث العناوين من المصادر الإخبارية، تتحدّث تلقائياً كل ٤ دقائق تقريباً. اضغط على أي خبر عشان تقرأه من مصدره.</p>
         </div>
         <div class="seg" role="group" aria-label="نوع الأخبار">
           <button type="button" data-news="gold" aria-pressed="true">الذهب والفضة</button>
@@ -1708,13 +1708,14 @@ function renderNews(){
     return `<a class="nitem${i===0?' lead':''}" href="${esc(n.u)}" target="_blank" rel="noopener"><span class="nt" dir="auto">${esc(n.t)}</span><span class="nm">${fresh?'<span class="new">جديد</span>':''}<span class="src">${esc(n.s||'')}</span><span>${ago(t)}</span></span></a>`;}).join('');
 }
 async function loadNewsData(){
-  try{const r=await fetch('data/news.json?v='+Math.floor(Date.now()/300000),{cache:'no-store'});if(!r.ok)throw 0;NEWSDATA=await r.json();
-    const u=document.getElementById('newsUpdated');if(u&&NEWSDATA.updated)u.textContent='آخر تحديث للأخبار: '+ago(Date.parse(NEWSDATA.updated))+' · تتحدّث تلقائياً كل 15 دقيقة.';}
+  try{const r=await fetch('data/news.json?v='+Math.floor(Date.now()/60000),{cache:'no-store'});if(!r.ok)throw 0;NEWSDATA=await r.json();
+    const u=document.getElementById('newsUpdated');if(u&&NEWSDATA.updated)u.textContent='آخر تحديث للأخبار: '+ago(Date.parse(NEWSDATA.updated))+' · تتحدّث تلقائياً كل ٤ دقائق تقريباً.';}
   catch(_){NEWSDATA=null;}
   renderNews();
 }
 segGroup('news',v=>{newsKey=v;renderNews();});
-loadNewsData();setInterval(loadNewsData,5*60000);
+loadNewsData();setInterval(loadNewsData,2*60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadNewsData();});
 
 
 /* ============ High-impact news alert (1 hour before, 15 min after) ============ */
