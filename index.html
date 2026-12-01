@@ -132,6 +132,15 @@ section.block{padding-block:40px}
 .sessions.stocks{grid-template-columns:minmax(0,1fr)}
 .ses-h{margin:18px 0 10px;font-size:17px;color:var(--muted);font-weight:800}
 .sess .meta{font-size:13px;color:var(--dim);font-weight:600;line-height:1.7}
+.phs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.ph{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.ph i{width:8px;height:8px;border-radius:50%;background:#5B9BE0;opacity:.35}
+.ph-reg i{opacity:1}.ph-reg{color:var(--text,#F2F5F7)}
+.ph-pause i{background:#E8735A;opacity:.6}
+.ph b{font-weight:700}
+.note23{margin-top:8px;font-size:13px;line-height:1.7;color:var(--muted)}
+.note23.dim{color:var(--dim);margin-top:4px}
+.pill.ext{background:rgba(91,155,224,.14);color:#8DBBF0;border-color:rgba(91,155,224,.35)}
 @media (max-width:760px){.sessions{grid-template-columns:minmax(0,1fr)}}
 .sess{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
 .sess.open{border-color:var(--green-line);background:linear-gradient(180deg,#14231A 0%,var(--surface) 70%)}
@@ -1244,21 +1253,53 @@ function stockInstances(now){
   }
   return out.sort((a,b)=>a.open-b.open);
 }
+// Extended hours on the exchanges. From the evening of Sun 6 Dec 2026 (21:00 New York) Nasdaq adds an overnight
+// session, making 23 hours a day: overnight 21:00–03:55, pre-market 04:00–09:30, regular 09:30–16:00,
+// after-hours 16:00–20:00, then a one-hour pause 20:00–21:00. The overnight session belongs to the next trading day,
+// so it does not run on the evening before a US market holiday.
+const STK_23H=Date.UTC(2026,11,7,2,0);   // 6 Dec 2026 21:00 New York (EST)
+const PH={over:'جلسة ليلية',pre:'ما قبل الافتتاح',reg:'الدوام الرسمي',post:'ما بعد الإغلاق'};
+function stockPhases(now){
+  const out=[];
+  stockInstances(now).forEach(i=>{const p=partsIn('America/New_York',new Date(i.open+3600e3));const y=+p.year,m=+p.month,d=+p.day;
+    const prev=new Date(Date.UTC(y,m-1,d-1));
+    const ov0=zonedToUtc(prev.getUTCFullYear(),prev.getUTCMonth()+1,prev.getUTCDate(),21,'America/New_York'),ov1=zonedToUtc(y,m,d,3,'America/New_York',55);
+    if(ov0>=STK_23H)out.push({k:'over',open:ov0,close:ov1});
+    out.push({k:'pre',open:zonedToUtc(y,m,d,4,'America/New_York'),close:i.open});
+    out.push({k:'reg',open:i.open,close:i.close,early:i.early});
+    out.push({k:'post',open:i.close,close:zonedToUtc(y,m,d,i.early?17:20,'America/New_York')});});
+  return out.sort((a,b)=>a.open-b.open);
+}
 function renderStocks(now,kwMid,dayEnd){
   const inst=stockInstances(now),cur=inst.find(i=>now>=i.open&&now<i.close),nxt=inst.find(i=>i.open>now);
+  const ph=stockPhases(now),curPh=ph.find(q=>now>=q.open&&now<q.close),nxtPh=ph.find(q=>q.open>now);
   const nyP=partsIn('America/New_York',new Date(now)),nyIso=nyP.year+'-'+nyP.month+'-'+nyP.day,hol=(HOLIDAYS||[]).find(x=>x.c==='us'&&x.d===nyIso&&stockDay(nyIso)==='closed');
   STK_HOL=!!hol;
-  STK_TXT=!cur&&hol?'الأسهم الأمريكية مغلقة اليوم ('+hol.n.replace(/\s*\(.*\)/,'')+')':cur?'الأسهم الأمريكية مفتوحة لين '+kwFmt(cur.close):nxt?'الأسهم الأمريكية تفتح '+(kwDayName(nxt.open)!==kwDayName(now)?kwDayName(nxt.open)+' ':'')+kwFmt(nxt.open):'';
+  const regNext=nxt?(kwDayName(nxt.open)!==kwDayName(now)?kwDayName(nxt.open)+' ':'')+kwFmt(nxt.open):'';
+  STK_TXT=cur?'الأسهم الأمريكية مفتوحة لين '+kwFmt(cur.close)
+    :curPh?'الأسهم الأمريكية: '+PH[curPh.k]+' (سيولة أقل)'+(nxt?' · الدوام الرسمي '+regNext:'')
+    :hol?'الأسهم الأمريكية مغلقة اليوم ('+hol.n.replace(/\s*\(.*\)/,'')+')'
+    :nxt?'الأسهم الأمريكية تفتح '+regNext:'';
   const el=document.getElementById('s-stocks'),st=el.querySelector('[data-st]'),ref=cur||nxt||inst[inst.length-1];
   el.querySelector('[data-h]').textContent=kwFmt(ref.open)+' – '+kwFmt(ref.close);
-  if(cur){el.classList.add('open');st.className='pill';st.textContent='مفتوحة';
-    el.querySelector('[data-cd]').innerHTML='تقفل بعد <b>'+dur(cur.close-now)+'</b>'+(cur.early?' · إغلاق مبكر اليوم':'');}
-  else{el.classList.remove('open');st.className='pill off';st.textContent='مغلقة';
-    el.querySelector('[data-cd]').innerHTML=nxt?('تفتح بعد <b>'+dur(nxt.open-now)+'</b>'+(kwDayName(nxt.open)!==kwDayName(now)?' · يوم '+kwDayName(nxt.open):'')+(nxt.early?' · إغلاق مبكر '+kwFmt(nxt.close):'')):'';
+  if(cur){el.classList.add('open');st.className='pill';st.textContent='الدوام الرسمي';
+    el.querySelector('[data-cd]').innerHTML='يقفل بعد <b>'+dur(cur.close-now)+'</b>'+(cur.early?' · إغلاق مبكر اليوم':'');}
+  else if(curPh){el.classList.remove('open');st.className='pill ext';st.textContent=PH[curPh.k];
+    el.querySelector('[data-cd]').innerHTML=PH[curPh.k]+' تنتهي بعد <b>'+dur(curPh.close-now)+'</b>'+(nxt?' · الدوام الرسمي بعد <b>'+dur(nxt.open-now)+'</b>':'');}
+  else{el.classList.remove('open');st.className='pill off';
+    const pause=!!(nxtPh&&nxtPh.k==='over'&&ph.some(q=>q.k==='post'&&now>=q.close&&now-q.close<3600e3));st.textContent=pause?'توقف يومي':'مغلقة';
+    el.querySelector('[data-cd]').innerHTML=nxtPh?((pause?'التوقف اليومي · ':'')+'التداول يرجع بعد <b>'+dur(nxtPh.open-now)+'</b> ('+PH[nxtPh.k]+(kwDayName(nxtPh.open)!==kwDayName(now)?' · يوم '+kwDayName(nxtPh.open):'')+')'):'';
     if(hol)el.querySelector('[data-cd]').innerHTML='مغلقة اليوم بسبب '+hol.n.replace(/\s*\(.*\)/,'')+' · '+el.querySelector('[data-cd]').innerHTML;}
-  el.querySelector('[data-meta]').textContent='الدوام الرسمي 9:30 الصبح لين 4:00 العصر بتوقيت نيويورك. يعني بالكويت '+kwFmt(ref.open)+' لين '+kwFmt(ref.close)+(ref.early?' (إغلاق مبكر)':'')+'. السوق يقفل السبت والأحد وفي العطل الأمريكية.';
-  const segs=[];inst.forEach(i=>{const a=Math.max(i.open,kwMid),b=Math.min(i.close,dayEnd);if(b>a)segs.push([a,b]);});
-  tlRows.querySelector('[data-tl="stocks"]').innerHTML=segs.map(([a,b])=>`<span class="tl-seg" style="left:${(a-kwMid)/864e5*100}%;width:${(b-a)/864e5*100}%;background:#5B9BE0"></span>`).join('');
+  // full day schedule in Kuwait time (the trading day of `ref`)
+  const day=ph.filter(q=>q.k!=='over'||true).filter(q=>{const r=ref;return q.close>r.open-12*3600e3&&q.open<r.close+5*3600e3});
+  const has23=day.some(q=>q.k==='over');
+  const lines=day.map(q=>`<span class="ph ph-${q.k}"><i></i>${PH[q.k]} <b dir="ltr">${kwFmt(q.open)}–${kwFmt(q.close)}</b></span>`).join('');
+  el.querySelector('[data-meta]').innerHTML='<div class="phs">'+lines+(has23?'<span class="ph ph-pause"><i></i>توقف يومي <b dir="ltr">'+kwFmt(day.find(q=>q.k==='post').close)+'–'+kwFmt(day.find(q=>q.k==='post').close+3600e3)+'</b></span>':'')+'</div>'+
+    (now<STK_23H?'<p class="note23"><b>جديد من فجر الإثنين ٧ ديسمبر:</b> ناسداك تضيف جلسة ليلية، والتداول يصير ٢٣ ساعة باليوم من 05:00 الفجر. الدوام الرسمي ما يتغيّر.</p>':'<p class="note23">التداول ٢٣ ساعة باليوم من الإثنين للجمعة. الافتتاح والإغلاق الرسمي والسيولة الأكبر وقت <b>الدوام الرسمي</b>.</p>')+
+    '<p class="note23 dim">السوق يقفل السبت والأحد وفي العطل الأمريكية. الأوقات بتوقيت الكويت وتتعدّل مع التوقيت الصيفي.</p>';
+  // timeline: regular solid, extended sessions faint
+  const segs=[];ph.forEach(q=>{const a=Math.max(q.open,kwMid),b=Math.min(q.close,dayEnd);if(b>a)segs.push([a,b,q.k])});
+  tlRows.querySelector('[data-tl="stocks"]').innerHTML=segs.map(([a,b,k])=>`<span class="tl-seg" style="left:${(a-kwMid)/864e5*100}%;width:${(b-a)/864e5*100}%;background:#5B9BE0;opacity:${k==='reg'?1:.32}"></span>`).join('');
 }
 
 function renderSessions(){
