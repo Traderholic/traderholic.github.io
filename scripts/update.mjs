@@ -275,35 +275,52 @@ const cleanSrc = x => (x || '').replace(/^https?:\/\//, '').replace(/^www\./, ''
 const goodTitle = t => { const ws = t.split(/\s+/).filter(Boolean); if (ws.length < 5) return false; const lat = (t.match(/[A-Za-z]/g) || []).length, ar = (t.match(/[\u0600-\u06FF]/g) || []).length; return ar > lat * 1.5; };
 const bnews = q => `https://www.bing.com/news/search?q=${encodeURIComponent(q.replace(/\s*when:\S+/g, '').replace(/[()"]/g, ' ').replace(/\bOR\b/g, ' '))}&format=rss&setlang=ar&cc=SA&qft=sortbydate%3d%221%22`;
 const gnews = q => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=ar&gl=SA&ceid=SA%3Aar`;
+const GOLD_Q = '(الذهب OR الفضة) (أوقية OR الأوقية OR الأونصة OR "المعدن الأصفر" OR الفيدرالي OR الدولار OR "المعدن النفيس" OR "الملاذ الآمن")';
+const CRYPTO_Q = '(بتكوين OR البيتكوين OR "العملات الرقمية" OR "العملات المشفرة" OR إيثريوم)';
+const MKT_Q = '("الفيدرالي الأمريكي" OR "وول ستريت" OR "الأسهم الأمريكية" OR "التضخم الأمريكي" OR "الفائدة الأمريكية" OR "مؤشر الدولار" OR ناسداك OR "داو جونز")';
+// Google News RSS is sorted by relevance, not time, so one wide query buries the fresh items:
+// ask for the last hour, the last 6 hours and the last day separately, plus Investing.com Arabic (time-ordered).
+const windows = q => ['1h', '6h', '1d'].map(w => gnews(`${q} when:${w}`));
 const FEEDS = {
   gold: {
-    primary: [gnews('(الذهب OR الفضة) (أوقية OR الأوقية OR الأونصة OR "المعدن الأصفر" OR الفيدرالي OR الدولار OR "المعدن النفيس" OR "الملاذ الآمن") when:2d')],
+    primary: windows(GOLD_Q),
     exclude: /عيار|جنيه|جنيها|ريال|درهم|دينار|ليرة|الليرة|بالأسواق المحلية|محلات|الصاغة|المصوغات|سبيكة|سبائك|الجرام|للجرام|بالجرام/,
     bing: [bnews('الذهب الأونصة'), bnews('الفضة الأونصة')],
+    extra: [{ url: 'https://sa.investing.com/rss/news_11.rss', source: 'Investing.com', filter: /الذهب|الفضة|المعدن/ }],
     must: /الذهب|الفضة|المعدن/,
     fallback: [{ url: 'https://www.fxstreet.com/rss/news', source: 'FXStreet', filter: /gold|xau|silver|xag/i }]
   },
   crypto: {
-    primary: [gnews('(بتكوين OR البيتكوين OR "العملات الرقمية" OR "العملات المشفرة" OR إيثريوم) when:2d')],
+    primary: windows(CRYPTO_Q),
     bing: [bnews('بيتكوين'), bnews('العملات المشفرة')],
-    must: /بتكوين|بيتكوين|العملات الرقمية|العملات المشفرة|إيثريوم|إيثيريوم|كريبتو|الأصول الرقمية|سولانا/,
+    extra: [{ url: 'https://sa.investing.com/rss/news_301.rss', source: 'Investing.com' }],
+    must: /بتكوين|بيتكوين|العملات الرقمية|العملات المشفرة|العملات المشفّرة|إيثريوم|إيثيريوم|كريبتو|الأصول الرقمية|سولانا|Bitcoin|Ethereum|Ether/,
     fallback: [{ url: 'https://cointelegraph.com/rss', source: 'Cointelegraph' }]
   },
   markets: {
-    primary: [gnews('("الفيدرالي الأمريكي" OR "وول ستريت" OR "الأسهم الأمريكية" OR "التضخم الأمريكي" OR "الفائدة الأمريكية" OR "مؤشر الدولار") when:2d')],
+    primary: windows(MKT_Q),
     bing: [bnews('وول ستريت الأسهم الأمريكية'), bnews('الفيدرالي الأمريكي الفائدة')],
+    extra: [{ url: 'https://sa.investing.com/rss/news_25.rss', source: 'Investing.com', filter: /وول ستريت|الأسهم الأمريكية|الأمريكي|ناسداك|داو جونز|إس آند بي|S&P|Nasdaq|Dow|الفيدرالي|سهم|أسهم/ }],
     fallback: [{ url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', source: 'CNBC' }]
   }
 };
+async function getRetry(url) {
+  try { return await get(url); }
+  catch (e) { if (!/^(429|5\d\d) /.test(String(e.message))) throw e; await sleep(4000); return get(url); }
+}
 async function news() {
   const path = 'data/news.json';
   const old = (await readJson(path)) || {};
   const out = { updated: new Date().toISOString() };
   const cutoff = Date.now() - 72 * 3600 * 1000;
   for (const [key, cfg] of Object.entries(FEEDS)) {
-    let items = [];
-    // two independent sources every time (Google News + Bing News), so one refusing never leaves the section stale
-    for (const url of [...cfg.primary, ...(cfg.bing || [])]) { try { items.push(...parseRss(await get(url))); } catch (e) { console.log('news', key, String(e.message || e).slice(0, 120)); } }
+    let items = [], fetched = 0;
+    // several independent sources every time, so one refusing never leaves the section stale
+    for (const url of [...cfg.primary, ...(cfg.bing || [])]) { try { const got = parseRss(await getRetry(url)); fetched += got.length; items.push(...got); } catch (e) { console.log('news', key, String(e.message || e).slice(0, 120)); } }
+    for (const f of cfg.extra || []) {
+      try { let more = parseRss(await get(f.url), f.source); if (f.filter) more = more.filter(x => f.filter.test(x.t)); fetched += more.length; items.push(...more); }
+      catch (e) { console.log('news extra', key, String(e.message || e).slice(0, 120)); }
+    }
     if (items.length < 6) {
       for (const f of cfg.fallback) {
         try { let more = parseRss(await get(f.url), f.source); if (f.filter) more = more.filter(x => f.filter.test(x.t)); items.push(...more); }
@@ -315,14 +332,16 @@ async function news() {
     if (cfg.must) items = items.filter(x => cfg.must.test(x.t) || !/[\u0600-\u06FF]/.test(x.t));
     items = items.filter(x => goodTitle(x.t) || !/[\u0600-\u06FF]/.test(x.t));
     items.forEach(x => { x.s = cleanSrc(x.s).replace(/ on MSN$/, ''); });
-    const seen = new Set();
+    // keep what we already had: a source refusing this round can never push older headlines to the top
+    items.push(...(old[key] || []));
+    const seen = new Set(), seenU = new Set();
     items = items.filter(x => Date.parse(x.d) >= cutoff && Date.parse(x.d) <= Date.now() + 600000)
       .sort((a, b) => b.d.localeCompare(a.d))
-      .filter(x => { const k = x.t.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 60); if (seen.has(k)) return false; seen.add(k); return true; })
+      .filter(x => { const k = x.t.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 60); if (seen.has(k) || seenU.has(x.u)) return false; seen.add(k); seenU.add(x.u); return true; })
       .slice(0, 30);
-    out[key] = items.length ? items : (old[key] || []);
+    out[key] = items;
     const newest = out[key][0] ? Math.round((Date.now() - Date.parse(out[key][0].d)) / 60000) : -1;
-    console.log('news', key, items.length, 'newest', newest, 'min ago');
+    console.log('news', key, 'fetched', fetched, 'kept', items.length, 'newest', newest, 'min ago');
   }
   await writeIfChanged(path, out);
 }
@@ -646,6 +665,9 @@ if (process.argv.includes('--cal-test')) {
   const items = await fetchSummaryHeadlines(summaryQuery(e), /Warsh|Fed|FOMC/i);
   const nm = (t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
   for (const x of pickHeadlines(items, Date.parse(d) - 3 * 60000, 3, new Set(), !(IMPACT[0].re.test(t) || IMPACT[1].re.test(t)), nm)) console.log('-', x.d, x.s, '|', x.t, '\n  →', await translateAr(x.t));
+} else if (process.argv.includes('--news-test')) {
+  await news(); const d = await readJson('data/news.json');
+  for (const k of ['gold', 'crypto', 'markets']) { console.log('==', k); for (const x of d[k].slice(0, 8)) console.log('  ', Math.round((Date.now() - Date.parse(x.d)) / 60000) + 'm', x.s, '|', x.t.slice(0, 80)); }
 } else if (!process.argv.includes('--watch')) {
   await calendar().catch(e => console.log('calendar failed', e));
   await news().catch(e => console.log('news failed', e));
@@ -686,7 +708,7 @@ if (process.argv.includes('--cal-test')) {
       await sentiment().catch(e => console.log('sentiment failed', e));
       await publish('data: recap and sentiment');
     }
-    if (Date.now() - lastNews > 5 * 60000) {
+    if (Date.now() - lastNews > 3 * 60000) {
       lastNews = Date.now();
       await news().catch(e => console.log('news failed', e));
       await publish('data: news update');
