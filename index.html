@@ -129,6 +129,18 @@ section.block{padding-block:40px}
 
 /* sessions */
 .sessions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sessions.stocks{grid-template-columns:minmax(0,1fr)}
+.ses-h{margin:18px 0 10px;font-size:17px;color:var(--muted);font-weight:800}
+.sess .meta{font-size:13px;color:var(--dim);font-weight:600;line-height:1.7}
+.phs{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.ph{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.ph i{width:8px;height:8px;border-radius:50%;background:#5B9BE0;opacity:.35}
+.ph-reg i{opacity:1}.ph-reg{color:var(--text,#F2F5F7)}
+.ph-pause i{background:#E8735A;opacity:.6}
+.ph b{font-weight:700}
+.note23{margin-top:8px;font-size:13px;line-height:1.7;color:var(--muted)}
+.note23.dim{color:var(--dim);margin-top:4px}
+.pill.ext{background:rgba(91,155,224,.14);color:#8DBBF0;border-color:rgba(91,155,224,.35)}
 @media (max-width:760px){.sessions{grid-template-columns:minmax(0,1fr)}}
 .sess{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:18px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
 .sess.open{border-color:var(--green-line);background:linear-gradient(180deg,#14231A 0%,var(--surface) 70%)}
@@ -136,10 +148,10 @@ section.block{padding-block:40px}
 .sess h3{margin:0;font-size:22px}
 .sess .city{font-size:14px;color:var(--dim);font-weight:600}
 .sess .hours{font-family:var(--en);font-weight:800;font-size:20px;direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
-.sess .cd{font-family:var(--en);direction:ltr;text-align:right;font-size:13px;font-weight:700;letter-spacing:1.5px;color:var(--dim)}
+.sess .cd{font-size:14px;font-weight:700;color:var(--dim)}
 .sess .cd b{letter-spacing:0;font-size:16px}
 .pill.en{font-family:var(--en);letter-spacing:2px;font-size:11px;font-weight:800}
-#stNextSub{font-family:var(--en);text-align:right}
+#stNextSub{text-align:right}
 .sess .cd b{font-family:var(--en);color:var(--fg);font-variant-numeric:tabular-nums}
 .sess.open .cd b{color:var(--green)}
 .sess .bar{position:absolute;inset:0 0 auto 0;height:3px}
@@ -705,7 +717,7 @@ a.scard{text-decoration:none;color:inherit}
           <span class="s" id="stMarketSub"></span>
         </div>
         <div class="scard">
-          <span class="k">الجلسة القادمة</span>
+          <span class="k">جلسة الفوركس القادمة</span>
           <span class="v" id="stNext">—</span>
           <span class="s" id="stNextSub"></span>
         </div>
@@ -719,7 +731,7 @@ a.scard{text-decoration:none;color:inherit}
           <span class="v" id="stNews" dir="auto">—</span>
           <span class="s" id="stNewsSub"></span>
           <span class="nn-cd" id="stNewsCd" aria-label="العد التنازلي للخبر" hidden>
-            <span><b id="cdH">00</b><small>ساعة</small></span><i>:</i><span><b id="cdM">00</b><small>دقيقة</small></span><i>:</i><span><b id="cdS">00</b><small>ثانية</small></span>
+            <span><b id="cdH">00</b><small id="cdHl">ساعة</small></span><i>:</i><span><b id="cdM">00</b><small id="cdMl">دقيقة</small></span><i>:</i><span><b id="cdS">00</b><small id="cdSl">ثانية</small></span>
           </span>
         </a>
       </div>
@@ -793,14 +805,17 @@ a.scard{text-decoration:none;color:inherit}
         <div>
           <span class="tag">MARKET SESSIONS</span>
           <h2 id="sesTitle">أوقات الجلسات بتوقيت الكويت</h2>
-          <p class="sub">الأوقات تتعدّل تلقائياً مع التوقيت الصيفي والشتوي في لندن ونيويورك. أقوى سيولة وقت <b>التداخل بين أوروبا وأمريكا</b>.</p>
+          <p class="sub"><b>جلسات الفوركس والذهب</b> غير عن <b>دوام الأسهم الأمريكية</b>، وكل وحدة لها وقتها تحت. الأوقات تتعدّل تلقائياً مع التوقيت الصيفي والشتوي. أقوى سيولة بالفوركس وقت <b>التداخل بين أوروبا وأمريكا</b>.</p>
         </div>
       </div>
       <div id="weekendBanner" class="banner" hidden>
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         <span id="weekendText"></span>
       </div>
+      <h3 class="ses-h">جلسات الفوركس والذهب</h3>
       <div class="sessions" id="sessCards"></div>
+      <h3 class="ses-h">سوق الأسهم الأمريكية</h3>
+      <div class="sessions stocks" id="stkCards"></div>
       <div class="timeline" aria-label="خط زمني لجلسات اليوم بتوقيت الكويت">
         <div class="tl-rows" id="tlRows"></div>
         <div class="tl-axis"><span></span><div class="ticks"><span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span><span>21</span><span>24</span></div></div>
@@ -852,7 +867,7 @@ a.scard{text-decoration:none;color:inherit}
         <div>
           <span class="tag">LATEST NEWS</span>
           <h2 id="nwTitle">آخر الأخبار</h2>
-          <p class="sub">أحدث العناوين من المصادر الإخبارية، تتحدّث تلقائياً كل ربع ساعة. اضغط على أي خبر عشان تقرأه من مصدره.</p>
+          <p class="sub">أحدث العناوين من المصادر الإخبارية، تتحدّث تلقائياً كل ٤ دقائق تقريباً. اضغط على أي خبر عشان تقرأه من مصدره.</p>
         </div>
         <div class="seg" role="group" aria-label="نوع الأخبار">
           <button type="button" data-news="gold" aria-pressed="true">الذهب والفضة</button>
@@ -1138,8 +1153,8 @@ function tzOffsetMin(tz,date){
   const asUTC=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour%24,+p.minute,+p.second);
   return Math.round((asUTC-date.getTime())/60000);
 }
-function zonedToUtc(y,m,d,h,tz){
-  const guess=Date.UTC(y,m-1,d,h);
+function zonedToUtc(y,m,d,h,tz,mi=0){
+  const guess=Date.UTC(y,m-1,d,h,mi);
   let off=tzOffsetMin(tz,new Date(guess));let t=guess-off*60000;
   const off2=tzOffsetMin(tz,new Date(t));if(off2!==off)t=guess-off2*60000;
   return t;
@@ -1148,13 +1163,15 @@ const kwFmt=t=>{const d=new Date(t+KW_OFFSET*60000);return String(d.getUTCHours(
 const kwDayName=t=>new Intl.DateTimeFormat('ar',{timeZone:'Asia/Kuwait',weekday:'long'}).format(new Date(t));
 function durEn(ms){const m=Math.max(0,Math.round(ms/60000));const h=Math.floor(m/60),mm=m%60;return h>0?(h+'h '+String(mm).padStart(2,'0')+'m'):(mm+'m');}
 const kwDayEn=t=>new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kuwait',weekday:'short'}).format(new Date(t));
-function dur(ms){const m=Math.max(0,Math.round(ms/60000));const h=Math.floor(m/60),mm=m%60;return h>0?(h+' س '+mm+' د'):(mm+' د');}
+function arDays(n){return n===1?'يوم':n===2?'يومين':n<=10?n+' أيام':n+' يوم';}
+function dur(ms){const m=Math.max(0,Math.round(ms/60000));const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mm=m%60;
+  if(d>0)return arDays(d)+(h?' و'+h+' س':'');return h>0?(h+' س'+(mm?' '+mm+' د':'')):(mm+' د');}
 
 /* ============ Sessions ============ */
 const SESSIONS=[
-  {id:'asia',name:'آسيا',city:'طوكيو',tz:'Asia/Tokyo',open:9,close:18,color:'#E8C547'},
-  {id:'europe',name:'أوروبا',city:'لندن',tz:'Europe/London',open:8,close:17,color:'#3DCB4F'},
-  {id:'us',name:'أمريكا',city:'نيويورك',tz:'America/New_York',open:8,close:17,color:'#E0715B'}
+  {id:'asia',name:'آسيا',city:'جلسة طوكيو · فوركس وذهب',tz:'Asia/Tokyo',open:9,close:18,color:'#E8C547'},
+  {id:'europe',name:'أوروبا',city:'جلسة لندن · فوركس وذهب',tz:'Europe/London',open:8,close:17,color:'#3DCB4F'},
+  {id:'us',name:'أمريكا',city:'جلسة نيويورك · فوركس وذهب',tz:'America/New_York',open:8,close:17,color:'#E0715B'}
 ];
 function instances(s,now){
   const seen=new Set(),out=[];
@@ -1174,6 +1191,28 @@ function fxOpen(now){
   if(p.weekday==='Sun'&&h<17)return false;
   return true;
 }
+// US holidays: CME (which most brokers follow for gold and FX) halts early and reopens at 18:00 New York.
+// Christmas / New Year / Good Friday close the whole day; other market holidays halt 13:00–18:00 New York.
+function fxHalts(){
+  const out=[];
+  (typeof HOLIDAYS!=='undefined'&&HOLIDAYS||[]).forEach(h=>{
+    if(h.c!=='us')return;
+    const [y,m,d]=h.d.split('-').map(Number),wd=new Date(Date.UTC(y,m-1,d)).getUTCDay();
+    if(wd===0||wd===6)return;
+    // Friday early-close day (day after Thanksgiving): CME gold halts early at 13:45 New York and is back with the
+    // normal Sunday open; spot forex keeps trading until the normal Friday close.
+    if(/مبكر/.test(h.k)){if(wd===5)out.push({from:zonedToUtc(y,m,d,13,'America/New_York',45),to:zonedToUtc(y,m,d+2,17,'America/New_York'),name:h.n.replace(/\s*\(.*\)/,''),gold:true});return;}
+    if(!/مغلق/.test(h.k))return;
+    const full=/الكريسماس|رأس السنة|الجمعة العظيمة/.test(h.n);
+    const prev=new Date(Date.UTC(y,m-1,d-1)),py=prev.getUTCFullYear(),pm=prev.getUTCMonth()+1,pd=prev.getUTCDate();
+    const from=!full?zonedToUtc(y,m,d,13,'America/New_York')
+      :/الكريسماس/.test(h.n)?zonedToUtc(py,pm,pd,13,'America/New_York',15):zonedToUtc(py,pm,pd,17,'America/New_York');
+    let to=zonedToUtc(y,m,d,18,'America/New_York');
+    if(wd===5)to=zonedToUtc(y,m,d+2,17,'America/New_York'); // Friday holiday: back with the normal Sunday open
+    out.push({from,to,name:h.n.replace(/\s*\(.*\)/,'')});
+  });
+  return out;
+}
 function nextFxOpen(now){
   for(let k=0;k<4;k++){const p=partsIn('America/New_York',new Date(now+k*864e5));
     if(p.weekday==='Sun'){const t=zonedToUtc(+p.year,+p.month,+p.day,17,'America/New_York');if(t>now)return t;}}
@@ -1184,13 +1223,84 @@ const cards=document.getElementById('sessCards');
 cards.innerHTML=SESSIONS.map(s=>`
   <article class="sess" id="s-${s.id}">
     <span class="bar" style="background:${s.color}"></span>
-    <div class="top"><div><h3>${s.name}</h3><span class="city">${s.city}</span></div><span class="pill off en" data-st>CLOSED</span></div>
+    <div class="top"><div><h3>${s.name}</h3><span class="city">${s.city}</span></div><span class="pill off" data-st>مغلقة</span></div>
     <div class="hours" data-h>--:-- – --:--</div>
     <div class="cd" data-cd></div>
   </article>`).join('');
+document.getElementById('stkCards').innerHTML=`
+  <article class="sess" id="s-stocks">
+    <span class="bar" style="background:#5B9BE0"></span>
+    <div class="top"><div><h3>الأسهم الأمريكية</h3><span class="city">بورصة نيويورك وناسداك</span></div><span class="pill off" data-st>مغلقة</span></div>
+    <div class="hours" data-h>--:-- – --:--</div>
+    <div class="cd" data-cd></div>
+    <div class="meta" data-meta></div>
+  </article>`;
 const tlRows=document.getElementById('tlRows');
 tlRows.innerHTML=SESSIONS.map(s=>`<div class="tl-row"><span>${s.name}</span><div class="tl-track" data-tl="${s.id}"></div></div>`).join('')+
-  `<div class="tl-row"><span>التداخل</span><div class="tl-track" data-tl="overlap"></div></div>`;
+  `<div class="tl-row"><span>التداخل</span><div class="tl-track" data-tl="overlap"></div></div>`+
+  `<div class="tl-row"><span>الأسهم</span><div class="tl-track" data-tl="stocks"></div></div>`;
+// US stock market regular hours: 9:30–16:00 New York, closed on US market holidays, 13:00 close on early-close days
+var STK_TXT='',STK_HOL=false;
+function stockDay(iso){const h=(typeof HOLIDAYS!=='undefined'&&HOLIDAYS||[]).find(x=>x.c==='us'&&x.d===iso);return !h?'open':/مبكر/.test(h.k)?'early':/مغلق/.test(h.k)?'closed':'open';}
+function stockInstances(now){
+  const seen=new Set(),out=[];
+  for(let k=-2;k<=6;k++){
+    const p=partsIn('America/New_York',new Date(now+k*864e5));
+    const key=p.year+p.month+p.day;if(seen.has(key))continue;seen.add(key);
+    if(p.weekday==='Sat'||p.weekday==='Sun')continue;
+    const kind=stockDay(p.year+'-'+p.month+'-'+p.day);if(kind==='closed')continue;
+    out.push({open:zonedToUtc(+p.year,+p.month,+p.day,9,'America/New_York',30),close:zonedToUtc(+p.year,+p.month,+p.day,kind==='early'?13:16,'America/New_York'),early:kind==='early'});
+  }
+  return out.sort((a,b)=>a.open-b.open);
+}
+// Extended hours on the exchanges. From the evening of Sun 6 Dec 2026 (21:00 New York) Nasdaq adds an overnight
+// session, making 23 hours a day: overnight 21:00–03:55, pre-market 04:00–09:30, regular 09:30–16:00,
+// after-hours 16:00–20:00, then a one-hour pause 20:00–21:00. The overnight session belongs to the next trading day,
+// so it does not run on the evening before a US market holiday.
+const STK_23H=Date.UTC(2026,11,7,2,0);   // 6 Dec 2026 21:00 New York (EST)
+const PH={over:'جلسة ليلية',pre:'ما قبل الافتتاح',reg:'الدوام الرسمي',post:'ما بعد الإغلاق'};
+function stockPhases(now){
+  const out=[];
+  stockInstances(now).forEach(i=>{const p=partsIn('America/New_York',new Date(i.open+3600e3));const y=+p.year,m=+p.month,d=+p.day;
+    const prev=new Date(Date.UTC(y,m-1,d-1));
+    const ov0=zonedToUtc(prev.getUTCFullYear(),prev.getUTCMonth()+1,prev.getUTCDate(),21,'America/New_York'),ov1=zonedToUtc(y,m,d,3,'America/New_York',55);
+    if(ov0>=STK_23H)out.push({k:'over',open:ov0,close:ov1});
+    out.push({k:'pre',open:zonedToUtc(y,m,d,4,'America/New_York'),close:i.open});
+    out.push({k:'reg',open:i.open,close:i.close,early:i.early});
+    out.push({k:'post',open:i.close,close:zonedToUtc(y,m,d,i.early?17:20,'America/New_York')});});
+  return out.sort((a,b)=>a.open-b.open);
+}
+function renderStocks(now,kwMid,dayEnd){
+  const inst=stockInstances(now),cur=inst.find(i=>now>=i.open&&now<i.close),nxt=inst.find(i=>i.open>now);
+  const ph=stockPhases(now),curPh=ph.find(q=>now>=q.open&&now<q.close),nxtPh=ph.find(q=>q.open>now);
+  const nyP=partsIn('America/New_York',new Date(now)),nyIso=nyP.year+'-'+nyP.month+'-'+nyP.day,hol=(HOLIDAYS||[]).find(x=>x.c==='us'&&x.d===nyIso&&stockDay(nyIso)==='closed');
+  STK_HOL=!!hol;
+  const regNext=nxt?(kwDayName(nxt.open)!==kwDayName(now)?kwDayName(nxt.open)+' ':'')+kwFmt(nxt.open):'';
+  STK_TXT=cur?'الأسهم الأمريكية مفتوحة لين '+kwFmt(cur.close)
+    :curPh?'الأسهم الأمريكية: '+PH[curPh.k]+' (سيولة أقل)'+(nxt?' · الدوام الرسمي '+regNext:'')
+    :hol?'الأسهم الأمريكية مغلقة اليوم ('+hol.n.replace(/\s*\(.*\)/,'')+')'
+    :nxt?'الأسهم الأمريكية تفتح '+regNext:'';
+  const el=document.getElementById('s-stocks'),st=el.querySelector('[data-st]'),ref=cur||nxt||inst[inst.length-1];
+  el.querySelector('[data-h]').textContent=kwFmt(ref.open)+' – '+kwFmt(ref.close);
+  if(cur){el.classList.add('open');st.className='pill';st.textContent='الدوام الرسمي';
+    el.querySelector('[data-cd]').innerHTML='يقفل بعد <b>'+dur(cur.close-now)+'</b>'+(cur.early?' · إغلاق مبكر اليوم':'');}
+  else if(curPh){el.classList.remove('open');st.className='pill ext';st.textContent=PH[curPh.k];
+    el.querySelector('[data-cd]').innerHTML=PH[curPh.k]+' تنتهي بعد <b>'+dur(curPh.close-now)+'</b>'+(nxt?' · الدوام الرسمي بعد <b>'+dur(nxt.open-now)+'</b>':'');}
+  else{el.classList.remove('open');st.className='pill off';
+    const pause=!!(nxtPh&&nxtPh.k==='over'&&ph.some(q=>q.k==='post'&&now>=q.close&&now-q.close<3600e3));st.textContent=pause?'توقف يومي':'مغلقة';
+    el.querySelector('[data-cd]').innerHTML=nxtPh?((pause?'التوقف اليومي · ':'')+'التداول يرجع بعد <b>'+dur(nxtPh.open-now)+'</b> ('+PH[nxtPh.k]+(kwDayName(nxtPh.open)!==kwDayName(now)?' · يوم '+kwDayName(nxtPh.open):'')+')'):'';
+    if(hol)el.querySelector('[data-cd]').innerHTML='مغلقة اليوم بسبب '+hol.n.replace(/\s*\(.*\)/,'')+' · '+el.querySelector('[data-cd]').innerHTML;}
+  // full day schedule in Kuwait time (the trading day of `ref`)
+  const day=ph.filter(q=>q.k!=='over'||true).filter(q=>{const r=ref;return q.close>r.open-12*3600e3&&q.open<r.close+5*3600e3});
+  const has23=day.some(q=>q.k==='over');
+  const lines=day.map(q=>`<span class="ph ph-${q.k}"><i></i>${PH[q.k]} <b dir="ltr">${kwFmt(q.open)}–${kwFmt(q.close)}</b></span>`).join('');
+  el.querySelector('[data-meta]').innerHTML='<div class="phs">'+lines+(has23?'<span class="ph ph-pause"><i></i>توقف يومي <b dir="ltr">'+kwFmt(day.find(q=>q.k==='post').close)+'–'+kwFmt(day.find(q=>q.k==='post').close+3600e3)+'</b></span>':'')+'</div>'+
+    (now<STK_23H?'<p class="note23"><b>جديد من فجر الإثنين ٧ ديسمبر:</b> ناسداك تضيف جلسة ليلية، والتداول يصير ٢٣ ساعة باليوم من 05:00 الفجر. الدوام الرسمي ما يتغيّر.</p>':'<p class="note23">التداول ٢٣ ساعة باليوم من الإثنين للجمعة. الافتتاح والإغلاق الرسمي والسيولة الأكبر وقت <b>الدوام الرسمي</b>.</p>')+
+    '<p class="note23 dim">السوق يقفل السبت والأحد وفي العطل الأمريكية. الأوقات بتوقيت الكويت وتتعدّل مع التوقيت الصيفي.</p>';
+  // timeline: regular solid, extended sessions faint
+  const segs=[];ph.forEach(q=>{const a=Math.max(q.open,kwMid),b=Math.min(q.close,dayEnd);if(b>a)segs.push([a,b,q.k])});
+  tlRows.querySelector('[data-tl="stocks"]').innerHTML=segs.map(([a,b,k])=>`<span class="tl-seg" style="left:${(a-kwMid)/864e5*100}%;width:${(b-a)/864e5*100}%;background:#5B9BE0;opacity:${k==='reg'?1:.32}"></span>`).join('');
+}
 
 function renderSessions(){
   const now=Date.now();
@@ -1208,12 +1318,12 @@ function renderSessions(){
     el.querySelector('[data-h]').textContent=kwFmt(ref.open)+' – '+kwFmt(ref.close);
     const st=el.querySelector('[data-st]');
     if(cur){
-      el.classList.add('open');st.className='pill en';st.textContent='OPEN';
-      el.querySelector('[data-cd]').innerHTML='CLOSES IN <b>'+durEn(cur.close-now)+'</b>';
+      el.classList.add('open');st.className='pill';st.textContent='مفتوحة';
+      el.querySelector('[data-cd]').innerHTML='تقفل بعد <b>'+dur(cur.close-now)+'</b>';
       openNames.push(s.name);
     }else{
-      el.classList.remove('open');st.className='pill off en';st.textContent='CLOSED';
-      el.querySelector('[data-cd]').innerHTML=nxt?('OPENS IN <b>'+durEn(nxt.open-now)+'</b>'+(nxt.open-now>864e5*0.75?' · '+kwDayEn(nxt.open).toUpperCase():'')):'';
+      el.classList.remove('open');st.className='pill off';st.textContent='مغلقة';
+      el.querySelector('[data-cd]').innerHTML=nxt?('تفتح بعد <b>'+dur(nxt.open-now)+'</b>'+(kwDayName(nxt.open)!==kwDayName(now)?' · يوم '+kwDayName(nxt.open):'')):'';
     }
     if(nxt&&(!nextOpen||nxt.open<nextOpen.t))nextOpen={t:nxt.open,name:s.name};
     // timeline segments for the Kuwait calendar day
@@ -1223,6 +1333,7 @@ function renderSessions(){
     const tr=tlRows.querySelector(`[data-tl="${s.id}"]`);
     tr.innerHTML=segs.map(([a,b])=>`<span class="tl-seg" style="left:${(a-kwMid)/864e5*100}%;width:${(b-a)/864e5*100}%;background:${s.color}"></span>`).join('');
   });
+  renderStocks(now,kwMid,dayEnd);
   // overlap Europe × US
   const ov=[];(todays.europe||[]).forEach(([a,b])=>(todays.us||[]).forEach(([c,d])=>{const x=Math.max(a,c),y=Math.min(b,d);if(y>x)ov.push([x,y]);}));
   tlRows.querySelector('[data-tl="overlap"]').innerHTML=ov.map(([a,b])=>`<span class="tl-seg tl-overlap" style="left:${(a-kwMid)/864e5*100}%;width:${(b-a)/864e5*100}%"></span>`).join('');
@@ -1233,7 +1344,14 @@ function renderSessions(){
   // weekend banner + hero status
   const wb=document.getElementById('weekendBanner');
   const dot=document.getElementById('mktDot');
-  if(!fx){
+  const allHalts=fxHalts(),goldHalt=allHalts.find(x=>x.gold&&now>=x.from&&now<x.to);
+  const halt=allHalts.find(x=>!x.gold&&now>=x.from&&now<x.to),haltSoon=allHalts.find(x=>x.from>now&&x.from-now<18*36e5);
+  if(fx&&halt){
+    wb.hidden=false;
+    document.getElementById('weekendText').textContent='تداول الذهب والفوركس متوقف عند أغلب شركات التداول بسبب عطلة '+halt.name+' في أمريكا، ويرجع تقريباً '+(kwDayName(halt.to)!==kwDayName(now)?kwDayName(halt.to)+' ':'')+'الساعة '+kwFmt(halt.to)+' بتوقيت الكويت (بعد '+dur(halt.to-now)+'). الوقت بالضبط يختلف شوي من شركة لشركة. البتكوين شغّال 24/7.';
+    dot.classList.add('off');
+    setStatus('الذهب والفوركس متوقف (عطلة أمريكية)','يرجع تقريباً '+kwFmt(halt.to)+' بتوقيت الكويت');
+  }else if(!fx){
     const no=nextFxOpen(now);
     wb.hidden=false;
     document.getElementById('weekendText').textContent='سوق الذهب والفضة مغلق لعطلة نهاية الأسبوع'+(no?'، ويفتح '+kwDayName(no)+' الساعة '+kwFmt(no)+' بتوقيت الكويت (بعد '+dur(no-now)+').':'.')+' البتكوين شغّال 24/7.';
@@ -1243,10 +1361,19 @@ function renderSessions(){
     wb.hidden=true;dot.classList.remove('off');
     if(openNames.length){
       const ovNow=ov.some(([a,b])=>now>=a&&now<b);
-      setStatus('مفتوحة: '+openNames.join(' + '),ovNow?'وقت التداخل: أعلى سيولة في اليوم':'السوق نشط');
-    }else setStatus('بين الجلسات','سيولة منخفضة نسبياً');
+      setStatus('فوركس مفتوح: '+openNames.join(' + '),STK_HOL?'سيولة ضعيفة بسبب العطلة الأمريكية':ovNow?'وقت التداخل: أعلى سيولة في اليوم':'السوق نشط');
+    }else setStatus('فوركس مفتوح · بين الجلسات','سيولة منخفضة نسبياً لين تفتح آسيا');
+    if(goldHalt){
+      wb.hidden=false;
+      document.getElementById('weekendText').textContent='تداول الذهب وقف بدري اليوم عند أغلب شركات التداول بسبب '+goldHalt.name+' في أمريكا، ويرجع '+kwDayName(goldHalt.to)+' الساعة '+kwFmt(goldHalt.to)+' بتوقيت الكويت. الفوركس شغّال لين الإغلاق العادي. الوقت بالضبط يختلف شوي من شركة لشركة.';
+      const sb=document.getElementById('stMarketSub');sb.textContent='الذهب وقف بدري اليوم · '+sb.textContent;
+    }
+    if(haltSoon){const sb=document.getElementById('stMarketSub');sb.textContent=(haltSoon.gold?'تداول الذهب يوقف بدري ':'التداول يتوقف ')+(kwDayName(haltSoon.from)!==kwDayName(now)?kwDayName(haltSoon.from)+' ':'اليوم ')+kwFmt(haltSoon.from)+' بسبب '+(haltSoon.gold?'':'عطلة ')+haltSoon.name+' · '+sb.textContent;}
   }
-  if(nextOpen){document.getElementById('stNext').textContent=nextOpen.name+' · '+kwFmt(nextOpen.t);document.getElementById('stNextSub').textContent='Opens in '+durEn(nextOpen.t-now);document.getElementById('stNextSub').dir='ltr';}
+  if(STK_TXT){const sb=document.getElementById('stMarketSub');sb.textContent=(sb.textContent?sb.textContent+' · ':'')+STK_TXT;}
+  if(!fx){const no=nextFxOpen(now);if(no)nextOpen={t:no,name:'افتتاح الفوركس والذهب'};}
+  if(fx&&halt)nextOpen={t:halt.to,name:'رجوع تداول الذهب والفوركس'};
+  if(nextOpen){const sameDay=kwDayName(nextOpen.t)===kwDayName(now)&&nextOpen.t-now<864e5;document.getElementById('stNext').textContent=nextOpen.name+' · '+(sameDay?'':kwDayName(nextOpen.t)+' ')+kwFmt(nextOpen.t);document.getElementById('stNextSub').textContent='تفتح بعد '+dur(nextOpen.t-now);document.getElementById('stNextSub').dir='rtl';}
 }
 function setStatus(v,s){document.getElementById('stMarket').textContent=v;document.getElementById('stMarketSub').textContent=s;}
 
@@ -1259,7 +1386,7 @@ setInterval(tickClock,1000);setInterval(renderSessions,30000);
 
 /* ============ Holidays ============ */
 // c: us | uk | eu | cn  — e: optional end date (inclusive)
-const HOLIDAYS=[
+var HOLIDAYS=[
   {d:'2026-11-26',c:'us',n:'عيد الشكر (Thanksgiving)',k:'السوق الأمريكي مغلق'},
   {d:'2026-11-27',c:'us',n:'اليوم التالي لعيد الشكر',k:'إغلاق مبكر 1:00 ظهراً بتوقيت نيويورك'},
   {d:'2026-12-24',c:'us',n:'ليلة الكريسماس',k:'إغلاق مبكر 1:00 ظهراً بتوقيت نيويورك'},
@@ -1308,7 +1435,7 @@ function renderHolidays(){
     const [y,m,d]=h.d.split('-').map(Number);const du=daysUntil(h.d);
     const range=h.e?(' – '+Number(h.e.slice(8))+' '+MONTHS[Number(h.e.slice(5,7))-1]):'';
     const soon=du<=7;
-    const when=du<=0?'اليوم':du===1?'بكرة':'بعد '+du+' يوم';
+    const when=du<=0?'اليوم':du===1?'بكرة':'بعد '+arDays(du);
     return `<div class="hitem${soon?' soon':''}"><div class="hdate"><b>${d}</b><span>${MONTHS[m-1]} ${y}</span></div>
       <div class="hinfo"><span class="n">${h.n}</span><span class="m"><span class="flag ${h.c==='uk'?'uk':h.c}">${FLAG[h.c]}</span>${h.k}${range?' · لين'+range:''}</span>
       <span class="m">${soon?'<span class="pill warn">'+when+'</span>':when}</span></div></div>`;
@@ -1317,9 +1444,10 @@ function renderHolidays(){
   more.hidden=list.length<=8;more.textContent=holAll?'عرض أقل':'عرض كل العطل ('+list.length+')';
   // hero card: nearest US/EU/UK closure
   const next=upcoming()[0];
-  if(next){document.getElementById('stHol').textContent=next.n;document.getElementById('stHolSub').textContent=FLAG[next.c]+' · '+(daysUntil(next.d)<=0?'اليوم':'بعد '+daysUntil(next.d)+' يوم');}
+  if(next){document.getElementById('stHol').textContent=next.n;document.getElementById('stHolSub').textContent=FLAG[next.c]+' · '+(daysUntil(next.d)<=0?'اليوم':daysUntil(next.d)===1?'بكرة':'بعد '+arDays(daysUntil(next.d)));}
 }
 segGroup('hf',v=>{holFilter=v;holAll=false;renderHolidays();});
+renderSessions(); // again now that the holiday list exists (stock market closures)
 document.getElementById('holMore').addEventListener('click',()=>{holAll=!holAll;renderHolidays();});
 renderHolidays();
 
@@ -1526,27 +1654,27 @@ function renderCalendar(){
   let list=CAL.filter(e=>e.ts>=startToday);
   if(calImp==='high')list=list.filter(e=>e.i==='High'||e.i==='Holiday');
   else if(calImp==='med')list=list.filter(e=>e.i!=='Low');
-  const nextHi=CAL.find(e=>e.i==='High'&&e.ts>=now-5*60000);
-  if(!list.length){box.innerHTML='<p class="wfallback">ما فيه أخبار بهالمستوى في الأيام الجاية.</p>';return;}
+  const nextHi=CAL.find(e=>e.i==='High'&&!e.m&&e.ts>=now-5*60000);
+  // hero card (updated before any early return so it never stays on a dash)
+  NEXT_HI=nextHi?nextHi.ts:0;tickNewsCd();
+  if(nextHi){const p=kwParts(nextHi.ts);document.getElementById('stNews').textContent=nextHi.c+' · '+nextHi.t;
+    document.getElementById('stNewsSub').textContent=AR_DAYS[p.wd]+' '+p.hh+':'+p.mm+' بتوقيت الكويت · '+(nextHi.ts>now?'بعد '+dur(nextHi.ts-now):'الحين');}
+  else{document.getElementById('stNews').textContent='ما فيه أخبار قوية باقي هالأسبوع';document.getElementById('stNewsSub').textContent='جدول الأسبوع الجاي يظهر هنا أول ما ينزل';}
+  if(!list.length){box.innerHTML=calImp==='all'?'<p class="wfallback">ما فيه أخبار باقي هالأسبوع. جدول الأسبوع الجاي يظهر هنا أول ما ينزل.</p>':'<p class="wfallback">ما فيه أخبار '+(calImp==='high'?'عالية التأثير':'متوسطة أو عالية التأثير')+' باقي هالأسبوع.<br>اختر «الكل» فوق عشان تشوف باقي الأخبار.</p>';return;}
   const groups=[];list.forEach(e=>{const p=kwParts(e.ts),k=p.y+'-'+p.m+'-'+p.d;let g=groups[groups.length-1];if(!g||g.k!==k){g={k,p,items:[]};groups.push(g);}g.items.push(e);});
   box.innerHTML=groups.map(g=>`<div class="cal-day"><div class="cal-dh"><span class="cal-date"><b>${g.p.d}</b><span>${AR_MONTHS[g.p.m]}</span></span><span class="dname">${AR_DAYS[g.p.wd]}</span>${g.k===todayKey?'<span class="today">اليوم</span>':''}<span class="cnt">${g.items.length===1?'خبر واحد':g.items.length===2?'خبرين':g.items.length+(g.items.length<11?' أخبار':' خبر')}</span></div>`+
     g.items.map(e=>{const p=kwParts(e.ts),cls=['cal-row',IMP[e.i]||'lo'];if(e.ts<now-5*60000)cls.push('past');if(nextHi&&e===nextHi)cls.push('next');
-      const soon=(e.ts>now&&e.ts-now<3*3600000)?`<span class="soon">بعد ${dur(e.ts-now)}</span>`:'';
+      const soon=(!e.m&&e.ts>now&&e.ts-now<3*3600000)?`<span class="soon">بعد ${dur(e.ts-now)}</span>`:'';
       let act='';
       if(e.i!=='Holiday'&&guideFor(e).g.up!==null){
         const r=resultOf(e),gd=guideFor(e);let c='';
         if(r&&(r.dir==='up'||r.dir==='down'))c=(r.dir==='up'?gd.up:gd.down)[0][1];
-        act=e.a?`<span class="ac ${c}"><small>الفعلي</small><b>${esc(e.a)}</b></span>`:(e.ts<now-60000?`<span class="ac wait"><small>الفعلي</small><b>…</b></span>`:`<span class="ac"><small>الفعلي</small><b>—</b></span>`);
+        act=e.a?`<span class="ac ${c}"><small>الفعلي</small><b>${esc(e.a)}</b></span>`:(!e.m&&e.ts<now-60000?`<span class="ac wait"><small>الفعلي</small><b>…</b></span>`:`<span class="ac"><small>الفعلي</small><b>—</b></span>`);
       }
       const fpv=e.i==='Holiday'?'':`<span class="fpv">${act}<span class="fc"><small>المتوقع</small><b>${e.f?esc(e.f):'—'}</b></span><span><small>السابق</small><b>${e.p?esc(e.p):'—'}</b></span></span>`;
-      const row=`<span class="tm">${e.i==='Holiday'?'—':p.hh+':'+p.mm}</span><span class="cur"><i class="imp ${IMP[e.i]||'lo'}" aria-label="${e.i}"></i>${esc(e.c)}</span><span class="ttl">${esc(e.t)}${soon}</span>${fpv}`;
+      const row=`<span class="tm">${e.i==='Holiday'?'—':e.m?'<small style="font-size:.72em;line-height:1.2;display:inline-block">'+(/all day/i.test(e.m)?'خلال اليوم':'غير محدد')+'</small>':p.hh+':'+p.mm}</span><span class="cur"><i class="imp ${IMP[e.i]||'lo'}" aria-label="${e.i}"></i>${esc(e.c)}</span><span class="ttl">${esc(e.t)}${soon}</span>${fpv}`;
       if(e.i==='Holiday')return `<div class="${cls.join(' ')}">${row}<span></span></div>`;
       return `<details class="cal-item" data-k="${esc(e.d+e.t)}"${(openState.has(e.d+e.t)?openState.get(e.d+e.t):e.i==='High')?' open':''}><summary class="${cls.join(' ')}">${row}<span class="chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></summary><div class="cal-more">${guideHtml(e)}</div></details>`;}).join('')+`</div>`).join('');
-  // hero card
-  NEXT_HI=nextHi?nextHi.ts:0;tickNewsCd();
-  if(nextHi){const p=kwParts(nextHi.ts);document.getElementById('stNews').textContent=nextHi.c+' · '+nextHi.t;
-    document.getElementById('stNewsSub').textContent=AR_DAYS[p.wd]+' '+p.hh+':'+p.mm+' بتوقيت الكويت · '+(nextHi.ts>now?'بعد '+dur(nextHi.ts-now):'الحين');}
-  else{document.getElementById('stNews').textContent='ما فيه أخبار قوية قريبة';document.getElementById('stNewsSub').textContent='';}
 }
 var SUMS={};
 var IMPACT_TALK=/Speaks|Testif|Press Conference|Statement|Minutes|Funds Rate|Rate Decision|Interest Rate|Bank Rate|Refinancing Rate|Policy Rate/i;
@@ -1580,13 +1708,14 @@ function renderNews(){
     return `<a class="nitem${i===0?' lead':''}" href="${esc(n.u)}" target="_blank" rel="noopener"><span class="nt" dir="auto">${esc(n.t)}</span><span class="nm">${fresh?'<span class="new">جديد</span>':''}<span class="src">${esc(n.s||'')}</span><span>${ago(t)}</span></span></a>`;}).join('');
 }
 async function loadNewsData(){
-  try{const r=await fetch('data/news.json?v='+Math.floor(Date.now()/300000),{cache:'no-store'});if(!r.ok)throw 0;NEWSDATA=await r.json();
-    const u=document.getElementById('newsUpdated');if(u&&NEWSDATA.updated)u.textContent='آخر تحديث للأخبار: '+ago(Date.parse(NEWSDATA.updated))+' · تتحدّث تلقائياً كل 15 دقيقة.';}
+  try{const r=await fetch('data/news.json?v='+Math.floor(Date.now()/60000),{cache:'no-store'});if(!r.ok)throw 0;NEWSDATA=await r.json();
+    const u=document.getElementById('newsUpdated');if(u&&NEWSDATA.updated)u.textContent='آخر تحديث للأخبار: '+ago(Date.parse(NEWSDATA.updated))+' · تتحدّث تلقائياً كل ٤ دقائق تقريباً.';}
   catch(_){NEWSDATA=null;}
   renderNews();
 }
 segGroup('news',v=>{newsKey=v;renderNews();});
-loadNewsData();setInterval(loadNewsData,5*60000);
+loadNewsData();setInterval(loadNewsData,2*60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadNewsData();});
 
 
 /* ============ High-impact news alert (1 hour before, 15 min after) ============ */
@@ -1595,7 +1724,7 @@ function writeDismissed(v){try{localStorage.setItem('th_alert_dismissed',v);}cat
 function renderAlert(){
   const el=document.getElementById('newsAlert');if(!el)return;
   const now=Date.now();
-  const ev=CAL.filter(e=>e.i==='High'&&e.ts>now-15*60000&&e.ts<now+60*60000);
+  const ev=CAL.filter(e=>e.i==='High'&&!e.m&&e.ts>now-15*60000&&e.ts<now+60*60000);
   if(!ev.length){el.hidden=true;return;}
   const first=ev[0],key=first.d+first.t;
   if(readDismissed()===key){el.hidden=true;return;}
@@ -1740,7 +1869,7 @@ function renderRecap(){
       return `<div class="rc-row${e.i==='High'?' hi':''}"><div class="when"><b>${AR_DAYS[p.wd]}</b><small>${p.hh}:${p.mm}</small></div>
         <div class="what"><span class="ev"><em>${esc(e.c)}</em> ${esc(e.t)}</span><span class="num">الفعلي <b><bdi dir="ltr">${esc(e.a)}</bdi></b>${e.f?` · المتوقع <bdi dir="ltr">${esc(e.f)}</bdi>`:''} ${verdict}</span>${fx?`<span class="fxs">${fx}</span>`:''}</div></div>`;}).join('')+'</div>';
   }else{
-    const nx=CAL.find(e=>e.i==='High'&&e.ts>now&&!SPEECH_RE.test(e.t));
+    const nx=CAL.find(e=>e.i==='High'&&!e.m&&e.ts>now&&!SPEECH_RE.test(e.t));
     document.getElementById('rcRes').innerHTML='<div class="rc-empty-box"><p>لسّا ما صدر خبر قوي هالأسبوع.</p>'+(nx?`<p>أول خبر قوي: <b dir="ltr">${esc(nx.c+' · '+nx.t)}</b><br>${kwDayLabel(nx.ts)} الساعة ${kwParts(nx.ts).hh}:${kwParts(nx.ts).mm} بتوقيت الكويت</p><a href="#calendar">روح للأخبار المهمة ←</a>`:'')+'</div>';
   }
   // earnings
@@ -1815,8 +1944,11 @@ function tickNewsCd(){
   const box=document.getElementById('stNewsCd');if(!box)return;
   const left=NEXT_HI-Date.now();
   if(!NEXT_HI||left<=0){box.hidden=true;return;}
-  const t=Math.floor(left/1000),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60,pad=n=>String(n).padStart(2,'0');
-  document.getElementById('cdH').textContent=pad(Math.min(h,99));document.getElementById('cdM').textContent=pad(m);document.getElementById('cdS').textContent=pad(sec);
+  const t=Math.floor(left/1000),d=Math.floor(t/86400),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60,pad=n=>String(n).padStart(2,'0');
+  const set=(id,v,l)=>{document.getElementById(id).textContent=v;document.getElementById(id+'l').textContent=l;};
+  // a day or more away: days : hours : minutes (hours never pass 23); under a day: hours : minutes : seconds
+  if(d>=1){set('cdH',pad(d),'يوم');set('cdM',pad(h%24),'ساعة');set('cdS',pad(m),'دقيقة');}
+  else{set('cdH',pad(h),'ساعة');set('cdM',pad(m),'دقيقة');set('cdS',pad(sec),'ثانية');}
   box.classList.toggle('soon',left<15*60000);box.hidden=false;
 }
 setInterval(tickNewsCd,1000);
