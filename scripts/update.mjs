@@ -177,6 +177,9 @@ async function fetchFFActuals(days) {
 }
 // FXStreet's calendar API: actual figures land ~5-10 s after release and it answers GitHub's runners.
 const FXS_C = { US: 'US', EMU: 'EU', UK: 'GB', JP: 'JP', DE: 'DE', FR: 'FR', IT: 'IT', ES: 'ES', CN: 'CN' };
+// a few FXStreet names worded differently from ForexFactory's
+const fxsTitle = n => n.replace(/^Michigan /, 'UoM ').replace(/^UoM 1-year Consumer Inflation Expectations?/, 'UoM Inflation Expectations')
+  .replace(/Industrial Output/, 'Industrial Production');
 async function fetchFXS(fromMs, toMs) {
   const iso = t => new Date(t).toISOString().slice(0, 19) + 'Z';
   const url = `https://calendar-api.fxstreet.com/en/api/v1/eventDates/${iso(fromMs)}/${iso(toMs)}?volatilities=HIGH&volatilities=MEDIUM&volatilities=LOW` + Object.keys(FXS_C).map(c => '&countries=' + c).join('');
@@ -184,7 +187,7 @@ async function fetchFXS(fromMs, toMs) {
   if (!r.ok) throw new Error('fxs ' + r.status);
   const j = await r.json();
   // same shape as TradingView's events so one matcher serves both
-  return (Array.isArray(j) ? j : []).map(x => ({ id: 'fxs' + x.id, title: x.name, actual: x.actual, previous: x.revised ?? x.previous, forecast: x.consensus,
+  return (Array.isArray(j) ? j : []).map(x => ({ id: 'fxs' + x.id, title: fxsTitle(x.name), actual: x.actual, previous: x.revised ?? x.previous, forecast: x.consensus,
     date: x.dateUtc, currency: x.currencyCode, country: FXS_C[x.countryCode] || x.countryCode, unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' }));
 }
 async function fetchTV(fromMs, toMs) {
