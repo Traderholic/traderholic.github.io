@@ -175,6 +175,21 @@ async function fetchFFActuals(days) {
   }
   return out;
 }
+// FXStreet's calendar API: actual figures land ~5-10 s after release and it answers GitHub's runners.
+const FXS_C = { US: 'US', EMU: 'EU', UK: 'GB', JP: 'JP', DE: 'DE', FR: 'FR', IT: 'IT', ES: 'ES', CN: 'CN' };
+// a few FXStreet names worded differently from ForexFactory's
+const fxsTitle = n => n.replace(/^Michigan /, 'UoM ').replace(/^UoM 1-year Consumer Inflation Expectations?/, 'UoM Inflation Expectations')
+  .replace(/Industrial Output/, 'Industrial Production');
+async function fetchFXS(fromMs, toMs) {
+  const iso = t => new Date(t).toISOString().slice(0, 19) + 'Z';
+  const url = `https://calendar-api.fxstreet.com/en/api/v1/eventDates/${iso(fromMs)}/${iso(toMs)}?volatilities=HIGH&volatilities=MEDIUM&volatilities=LOW` + Object.keys(FXS_C).map(c => '&countries=' + c).join('');
+  const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json', origin: 'https://www.fxstreet.com', referer: 'https://www.fxstreet.com/' }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('fxs ' + r.status);
+  const j = await r.json();
+  // same shape as TradingView's events so one matcher serves both
+  return (Array.isArray(j) ? j : []).map(x => ({ id: 'fxs' + x.id, title: fxsTitle(x.name), actual: x.actual, previous: x.revised ?? x.previous, forecast: x.consensus,
+    date: x.dateUtc, currency: x.currencyCode, country: FXS_C[x.countryCode] || x.countryCode, unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' }));
+}
 async function fetchTV(fromMs, toMs) {
   const url = `https://economic-calendar.tradingview.com/events?from=${new Date(fromMs).toISOString()}&to=${new Date(toMs).toISOString()}&countries=US,EU,DE,FR,IT,ES,GB,JP,CN`;
   const r = await fetch(url, { headers: { 'user-agent': UA, origin: 'https://www.tradingview.com', referer: 'https://www.tradingview.com/' }, signal: AbortSignal.timeout(25000) });
@@ -284,6 +299,17 @@ async function calendar() {
       if (n) console.log('ff actuals', n);
     } catch (err) { console.log('ff actuals', String(err.message || err)); }
   }
+  // 2) FXStreet: seconds after release, every country we list
+  const needF = need.filter(e => !e.a && !e.m && now - Date.parse(e.d) < 2 * 86400000);
+  if (needF.length) {
+    try {
+      const fx = await fetchFXS(now - 2 * 86400000 - 3600000, now + 3600000);
+      const used = new Set(); let n = 0;
+      for (const e of needF) { const m = matchTV(e, fx, used); const a = m && fmtActual(m.actual, e, m); if (a) { used.add(m.id); e.a = a; n++; console.log('actual(fxs)', e.c, e.t, '=>', m.title, e.a); } }
+      if (n) console.log('fxs actuals', n, 'of', needF.length);
+    } catch (err) { console.log('fxs', String(err.message || err).slice(0, 150)); }
+  }
+  // 3) TradingView: slower (minutes), kept as the last fallback
   const need2 = need.filter(e => !e.a);
   if (need2.length) {
     try {
@@ -293,7 +319,7 @@ async function calendar() {
       console.log('actuals matched', n, 'of', need2.length);
     } catch (err) { console.log('actuals', String(err.message || err)); }
   }
-  const out = { updated: new Date().toISOString(), ffAt: ffFresh, source: 'ForexFactory + TradingView', events };
+  const out = { updated: new Date().toISOString(), ffAt: ffFresh, source: 'ForexFactory + FXStreet + TradingView', events };
   const strip = o => JSON.stringify({ ...o, updated: 0 });
   if (strip(out) === strip(old)) { console.log('calendar unchanged'); return false; }
   await writeFile(path, JSON.stringify(out));
@@ -721,6 +747,15 @@ await mkdir('data', { recursive: true });
 if (process.argv.includes('--cal-test')) {
   const ev = await fetchFF(); const by = {}; ev.forEach(e => { by[e.d.slice(0, 10)] = (by[e.d.slice(0, 10)] || 0) + 1; }); console.log(by);
   for (const e of ev.filter(e => e.i !== 'Low' && Date.parse(e.d) > Date.now() - 864e5 && Date.parse(e.d) < Date.now() + 8 * 864e5)) console.log('EV|' + e.d + '|' + e.i + '|' + e.c + '|' + e.t + (e.m ? '|' + e.m : ''));
+} else if (process.argv.includes('--fxs-test')) {
+  // blank the actuals we already have for the last 2 days and see what FXStreet gives back
+  const cal = await readJson('data/calendar.json'); const now = Date.now();
+  const fx = await fetchFXS(now - 2 * 86400000 - 3600000, now + 3600000); console.log('fxs events', fx.length);
+  const used = new Set(); let ok = 0, bad = 0, miss = 0;
+  for (const e of cal.events) { if (!e.a || e.m || now - Date.parse(e.d) > 2 * 86400000) continue;
+    const m = matchTV({ ...e, a: undefined }, fx, used); const a = m && fmtActual(m.actual, e, m); if (m) used.add(m.id);
+    if (!a) { miss++; console.log('MISS', e.d, e.c, e.i, e.t, 'have', e.a); } else if (a === e.a) { ok++; console.log('OK  ', e.c, e.t, a, '<=', m.title); } else { bad++; console.log('DIFF', e.d, e.c, e.i, e.t, 'have', e.a, 'fxs', a, '<=', m.title); } }
+  console.log('ok', ok, 'diff', bad, 'miss', miss);
 } else if (process.argv.includes('--bls-test')) {
   // dry run: latest published figures, compared with each calendar event's "previous" (the last release)
   const cal = (await readJson('data/calendar.json'))?.events || [];
