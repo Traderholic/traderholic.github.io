@@ -609,11 +609,13 @@ async function translateAr(text) {
   return null;
 }
 const SAYS = /\bsays?\b|\bsaid\b|\bsees\b|\bwarns?\b|\bsignals?\b|\bstresses\b|\bexpects?\b|\bholds?\b|\bcuts?\b|\braises?\b|\bkeeps?\b|\bleaves?\b|\brises?\b|\bfalls?\b|\bjumps?\b|\bslows?\b|\bcools?\b|\bbeats?\b|\bmiss(es)?\b|:/i;
+// data releases: a wire headline after the release with a figure or a move word is the news itself ("payrolls fell by 6,000")
+const DATA_HEAD = /\d|\bfell\b|\bfalls?\b|\brose\b|\brises?\b|\blost\b|\bshed\b|\badded\b|\badds?\b|unexpectedly|\bjump|\bdrop|\bdeclin|\bclimb|\bedge|\btick|\bslump|\bsurge|\bbeat|\bmiss|\bcool|\bslow|\bhot/i;
 function pickHeadlines(items, since, max, skip = new Set(), mustWire = false, name = '') {
   const words = t => new Set(t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3));
   const score = x => (SAYS.test(x.t) ? 3 : 0) + (name && x.t.includes(name) ? 2 : 0) + (WIRES.test(x.s) ? 1.5 : 0);
   const picked = [];
-  const good = items.filter(x => Date.parse(x.d) >= since && !NOT_NEWS.test(x.t) && !skip.has(x.t) && (!mustWire || WIRES.test(x.s)) && SAYS.test(x.t))
+  const good = items.filter(x => Date.parse(x.d) >= since && !NOT_NEWS.test(x.t) && !skip.has(x.t) && (!mustWire || WIRES.test(x.s)) && (SAYS.test(x.t) || (mustWire && DATA_HEAD.test(x.t))))
     .sort((a, b) => score(b) - score(a) || Date.parse(b.d) - Date.parse(a.d));
   for (const x of good) {
     const w = words(x.t);
@@ -678,7 +680,7 @@ async function summaries() {
     if (!items.length) continue;
     const skip = new Set((cur?.items || []).map(x => x.en));
     const nm = (e.t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
-    const picked = pickHeadlines(items, t - 3 * 60000, 3, skip, !isTalk, nm);
+    const picked = pickHeadlines(items, isTalk || isDoc ? t - 3 * 60000 : t, 3, skip, !isTalk, nm);
     console.log('summary check', stage, e.t, 'headlines', items.length, 'picked', picked.length);
     // data releases: one headline from a top wire is enough (it is usually out within minutes); otherwise wait for two
     const topWire = picked.some(x => /Bloomberg|Reuters|Associated Press|\bAP\b|CNBC|Wall Street Journal|MarketWatch|Dow Jones/i.test(x.s || ''));
@@ -739,13 +741,7 @@ if (process.argv.includes('--cal-test')) {
   const nm = (t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
   for (const x of pickHeadlines(items, Date.parse(d) - 3 * 60000, 3, new Set(), !(IMPACT[0].re.test(t) || IMPACT[1].re.test(t)), nm)) console.log('-', x.d, x.s, '|', x.t, '\n  →', await translateAr(x.t));
 } else if (process.argv.includes('--sum-test')) {
-  const cal=(await readJson('data/calendar.json')).events.filter(e=>e.d==='2026-12-04T13:30:00.000Z');
-  for (const e of cal){const q=summaryQuery(e);console.log('Q',e.t,q);if(!q)continue;
-    const kw=new RegExp('Fed|FOMC|Federal Reserve|'+(TOPIC.find(([re])=>re.test(e.t))||[,''])[1].split(' ').join('|'),'i');
-    const items=await fetchSummaryHeadlines(q,kw);console.log('items',items.length);
-    items.slice(0,25).forEach(x=>console.log('  ',x.d,'|',x.s,'| wire',WIRES.test(x.s),'| says',SAYS.test(x.t),'|',x.t.slice(0,110)));
-    const picked=pickHeadlines(items,Date.parse(e.d)-180000,3,new Set(),true,'');console.log('picked',picked.map(x=>x.s+': '+x.t));}
-  await summaries(); console.log(JSON.stringify(await readJson('data/summaries.json')).slice(0,1500));
+  await summaries(); console.log(JSON.stringify(await readJson('data/summaries.json'),null,1).slice(0,2500));
 } else if (process.argv.includes('--news-test')) {
   await news(); const d = await readJson('data/news.json');
   for (const k of ['gold', 'crypto', 'markets']) { console.log('==', k); for (const x of d[k].slice(0, 8)) console.log('  ', Math.round((Date.now() - Date.parse(x.d)) / 60000) + 'm', x.s, '|', x.t.slice(0, 80)); }
