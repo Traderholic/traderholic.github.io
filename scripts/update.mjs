@@ -4,8 +4,8 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
-async function get(url) {
-  const ctl = AbortSignal.timeout(25000);
+async function get(url, ms = 25000) {
+  const ctl = AbortSignal.timeout(ms);
   const r = await fetch(url, { headers: { 'user-agent': UA, accept: '*/*' }, signal: ctl, redirect: 'follow' });
   if (!r.ok) throw new Error(`${r.status} ${url}`);
   return r.text();
@@ -370,8 +370,8 @@ const FEEDS = {
   }
 };
 async function getRetry(url) {
-  try { return await get(url); }
-  catch (e) { if (!/^(429|5\d\d) /.test(String(e.message))) throw e; await sleep(4000); return get(url); }
+  try { return await get(url, 10000); }
+  catch (e) { if (!/^(429|5\d\d) /.test(String(e.message))) throw e; await sleep(2000); return get(url, 10000); }
 }
 async function news() {
   const path = 'data/news.json';
@@ -381,14 +381,15 @@ async function news() {
   for (const [key, cfg] of Object.entries(FEEDS)) {
     let items = [], fetched = 0;
     // several independent sources every time, so one refusing never leaves the section stale
-    for (const url of [...cfg.primary, ...(cfg.bing || [])]) { try { if (url.includes('news.google.com')) await sleep(1500); const got = parseRss(await getRetry(url)); fetched += got.length; items.push(...got); } catch (e) { console.log('news', key, String(e.message || e).slice(0, 120)); } }
-    for (const f of cfg.extra || []) {
-      try { let more = parseRss(await get(f.url), f.source); if (f.filter) more = more.filter(x => typeof f.filter === 'function' ? f.filter(x.t) : f.filter.test(x.t)); fetched += more.length; items.push(...more); }
-      catch (e) { console.log('news extra', key, String(e.message || e).slice(0, 120)); }
+    // all sources of a section at once, each capped at ~10 s, so news never holds up the release watch
+    const jobs = [...cfg.primary, ...(cfg.bing || [])].map((url, i) => (async () => { if (url.includes('news.google.com')) await sleep(i * 400); return parseRss(await getRetry(url)); })());
+    const ext = (cfg.extra || []).map(f => (async () => { let more = parseRss(await get(f.url, 10000), f.source); if (f.filter) more = more.filter(x => typeof f.filter === 'function' ? f.filter(x.t) : f.filter.test(x.t)); return more; })());
+    for (const r of await Promise.allSettled([...jobs, ...ext])) {
+      if (r.status === 'fulfilled') { fetched += r.value.length; items.push(...r.value); } else console.log('news', key, String(r.reason?.message || r.reason).slice(0, 120));
     }
     if (items.length < 6) {
       for (const f of cfg.fallback) {
-        try { let more = parseRss(await get(f.url), f.source); if (f.filter) more = more.filter(x => f.filter.test(x.t)); items.push(...more); }
+        try { let more = parseRss(await get(f.url, 10000), f.source); if (f.filter) more = more.filter(x => f.filter.test(x.t)); items.push(...more); }
         catch (e) { console.log('news fallback', key, String(e.message || e)); }
       }
     }
@@ -758,6 +759,17 @@ if (process.argv.includes('--cal-test')) {
       });
     } catch { return false; }
   };
+  // Around a release the loop does nothing but the calendar, alerts and summaries: no news or recap fetches that
+  // could delay the actual figures (from 8 min before a High/Medium event until 15 min after a High one / 5 after a Medium).
+  const hot = () => {
+    try {
+      const now = Date.now();
+      return JSON.parse(readFileSync('data/calendar.json', 'utf8')).events.some(e => {
+        if ((e.i !== 'High' && e.i !== 'Medium') || e.m) return false; const t = Date.parse(e.d);
+        return t > now - (e.i === 'High' ? 15 : 5) * 60000 && t < now + 8 * 60000;
+      });
+    } catch { return false; }
+  };
   const codeHash = () => { try { return createHash('sha1').update(readFileSync('scripts/update.mjs')).digest('hex'); } catch { return ''; } };
   const startHash = codeHash();
   let lastNews = 0, lastSlow = 0;
@@ -774,13 +786,13 @@ if (process.argv.includes('--cal-test')) {
     const pushed = await pushAlerts().catch(e => { console.log('push failed', e); return false; });
     if (changed || pushed) await publish('data: calendar update');
     if (await summaries().catch(e => { console.log('summaries failed', e); return false; })) await publish('data: event summary');
-    if (Date.now() - lastSlow > 30 * 60000) {
+    if (!hot() && Date.now() - lastSlow > 30 * 60000) {
       lastSlow = Date.now();
       await recap().catch(e => console.log('recap failed', e));
       await sentiment().catch(e => console.log('sentiment failed', e));
       await publish('data: recap and sentiment');
     }
-    if (Date.now() - lastNews > 4 * 60000) {
+    if (!hot() && Date.now() - lastNews > 4 * 60000) {
       lastNews = Date.now();
       await news().catch(e => console.log('news failed', e));
       await publish('data: news update');
