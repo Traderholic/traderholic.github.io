@@ -22,7 +22,8 @@ async function writeIfChanged(path, obj, ignoreKey = 'updated') {
 
 /* ---------------- Economic calendar ----------------
    Schedule, forecast and previous: ForexFactory weekly export (refreshed about hourly, it is rate-limited).
-   Actual results: TradingView's public economic calendar, checked on every run while a released event still lacks one. */
+   Actual results: the BLS data API for the US jobs report, CPI and PPI; then the ForexFactory day page; then
+   TradingView's public economic calendar, checked on every run while a released event still lacks one. */
 const CURRENCIES = new Set(['USD', 'EUR', 'GBP', 'CNY', 'JPY', 'All']);
 const keyOf = e => e.d + '|' + e.c + '|' + e.t;
 async function fetchFF() {
@@ -182,6 +183,68 @@ async function fetchTV(fromMs, toMs) {
   return Array.isArray(j?.result) ? j.result : [];
 }
 
+/* --- Official source for the big US releases: the Bureau of Labor Statistics data API ---
+   Jobs report, CPI and PPI figures straight from the agency, available the moment the release is out (no site in
+   between that can block us or lag). Optional key in the BLS_API_KEY secret raises the daily limit from 25 to 500. */
+const BLS = {
+  'Non-Farm Employment Change': { s: 'CES0000000001', k: 'chg' },   // total nonfarm, SA, thousands
+  'Unemployment Rate': { s: 'LNS14000000', k: 'lvl' },
+  'Average Hourly Earnings m/m': { s: 'CES0500000003', k: 'mom' },
+  'Average Hourly Earnings y/y': { s: 'CES0500000003', k: 'yoy' },
+  'CPI m/m': { s: 'CUSR0000SA0', k: 'mom' }, 'CPI y/y': { s: 'CUUR0000SA0', k: 'yoy' },
+  'Core CPI m/m': { s: 'CUSR0000SA0L1E', k: 'mom' }, 'Core CPI y/y': { s: 'CUUR0000SA0L1E', k: 'yoy' },
+  'PPI m/m': { s: 'WPSFD4', k: 'mom' }, 'PPI y/y': { s: 'WPUFD4', k: 'yoy' },
+  'Core PPI m/m': { s: 'WPSFD49104', k: 'mom' }, 'Core PPI y/y': { s: 'WPUFD49104', k: 'yoy' },
+};
+const BLS_STATE = { day: '', n: 0, last: 0 };
+async function fetchBLSSeries(ids, endYear) {
+  const key = process.env.BLS_API_KEY || '';
+  const day = new Date().toISOString().slice(0, 10);
+  if (BLS_STATE.day !== day) { BLS_STATE.day = day; BLS_STATE.n = 0; }
+  if (BLS_STATE.n >= (key ? 450 : 22) || Date.now() - BLS_STATE.last < (key ? 4000 : 14000)) return null; // stay inside the daily limit
+  BLS_STATE.n++; BLS_STATE.last = Date.now();
+  const body = { seriesid: [...new Set(ids)], startyear: String(endYear - 1), endyear: String(endYear) };
+  if (key) body.registrationkey = key;
+  const r = await fetch('https://api.bls.gov/publicAPI/v2/timeseries/data/', { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': UA }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('bls ' + r.status);
+  const j = await r.json();
+  if (j.status !== 'REQUEST_SUCCEEDED') throw new Error('bls ' + j.status + ' ' + JSON.stringify(j.message || '').slice(0, 150));
+  const out = new Map();
+  for (const s of j.Results?.series || []) {
+    // monthly points, newest first: { ym: 2026*12+10, v }
+    const pts = (s.data || []).filter(d => /^M(0[1-9]|1[0-2])$/.test(d.period) && d.value !== '-' && !Number.isNaN(parseFloat(d.value)))
+      .map(d => ({ ym: +d.year * 12 + (+d.period.slice(1) - 1), v: parseFloat(d.value) })).sort((a, b) => b.ym - a.ym);
+    out.set(s.seriesID, pts);
+  }
+  return out;
+}
+// The figure for one calendar event from a series, for reference month ym (year*12 + month0); null if not out yet.
+function blsFigure(e, pts, ym) {
+  const m = BLS[e.t], at = k => pts.find(p => p.ym === k)?.v;
+  const cur = at(ym); if (cur == null) return null;
+  let x, dec = 1, suf = '%';
+  if (m.k === 'chg') { const prev = at(ym - 1); if (prev == null) return null; x = Math.round(cur - prev); dec = 0; suf = 'K'; }
+  else if (m.k === 'lvl') x = cur;
+  else { const base = at(m.k === 'mom' ? ym - 1 : ym - 12); if (!base) return null; x = (cur / base - 1) * 100; }
+  const ref = e.p || e.f || ''; const dm = ref.match(/\.(\d+)/); if (m.k !== 'chg') dec = dm ? dm[1].length : 1;
+  // sanity limits: a value outside these is a data problem, not news
+  if (m.k === 'chg' && Math.abs(x) > 3000 || m.k === 'lvl' && (x < 1 || x > 20) || m.k === 'mom' && Math.abs(x) > 5 || m.k === 'yoy' && Math.abs(x) > 25) return null;
+  let s = (Math.round(x * 10 ** dec + (x >= 0 ? 1e-9 : -1e-9)) / 10 ** dec).toFixed(dec);
+  if (/^-0(\.0+)?$/.test(s)) s = s.slice(1);
+  return s + suf;
+}
+// Reference month of a release: the month before the release date (New York calendar).
+function blsRefMonth(e) { const d = new Date(Date.parse(e.d) - 5 * 3600000); return d.getUTCFullYear() * 12 + d.getUTCMonth() - 1; }
+async function blsActuals(need, now) {
+  const list = need.filter(e => e.c === 'USD' && BLS[e.t] && !e.m && now - Date.parse(e.d) < 30 * 60000);
+  if (!list.length) return 0;
+  const yms = list.map(blsRefMonth), data = await fetchBLSSeries(list.map(e => BLS[e.t].s), Math.floor(Math.max(...yms) / 12));
+  if (!data) return 0;
+  let n = 0;
+  list.forEach((e, i) => { const pts = data.get(BLS[e.t].s); const a = pts && blsFigure(e, pts, yms[i]); if (a) { e.a = a; n++; console.log('actual(bls)', e.t, a); } });
+  return n;
+}
+
 async function calendar() {
   const path = 'data/calendar.json';
   const old = (await readJson(path)) || {};
@@ -209,13 +272,15 @@ async function calendar() {
   const now = Date.now();
   const need = events.filter(e => !e.a && e.i !== 'Holiday' && !/Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction|Bank Holiday/i.test(e.t)
     && Date.parse(e.d) <= now && Date.parse(e.d) >= now - 3 * 86400000);
-  if (need.length) {
-    // 1) ForexFactory page: fastest, exact titles
+  // 0) official agency data for the big US releases: fastest and exact
+  if (need.length) { try { await blsActuals(need, now); } catch (err) { console.log('bls', String(err.message || err).slice(0, 200)); } }
+  if (need.some(e => !e.a)) {
+    // 1) ForexFactory page: exact titles (often blocked from GitHub's servers)
     try {
       const recentNeed = need.filter(e => now - Date.parse(e.d) < 24 * 3600000);
       const days = [...new Set(recentNeed.map(e => { const d = new Date(Date.parse(e.d) - 5 * 3600000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + 5 * 3600000; }))].slice(-2);
       const ff = days.length ? await fetchFFActuals(days) : new Map(); let n = 0;
-      for (const e of need) { const a = ff.get(e.c + '|' + e.t + '|' + Date.parse(e.d)); if (a) { e.a = a; n++; console.log('actual(ff)', e.c, e.t, a); } }
+      for (const e of need) { if (e.a) continue; const a = ff.get(e.c + '|' + e.t + '|' + Date.parse(e.d)); if (a) { e.a = a; n++; console.log('actual(ff)', e.c, e.t, a); } }
       if (n) console.log('ff actuals', n);
     } catch (err) { console.log('ff actuals', String(err.message || err)); }
   }
@@ -654,6 +719,13 @@ await mkdir('data', { recursive: true });
 if (process.argv.includes('--cal-test')) {
   const ev = await fetchFF(); const by = {}; ev.forEach(e => { by[e.d.slice(0, 10)] = (by[e.d.slice(0, 10)] || 0) + 1; }); console.log(by);
   for (const e of ev.filter(e => e.i !== 'Low' && Date.parse(e.d) > Date.now() - 864e5 && Date.parse(e.d) < Date.now() + 8 * 864e5)) console.log('EV|' + e.d + '|' + e.i + '|' + e.c + '|' + e.t + (e.m ? '|' + e.m : ''));
+} else if (process.argv.includes('--bls-test')) {
+  // dry run: latest published figures, compared with each calendar event's "previous" (the last release)
+  const cal = (await readJson('data/calendar.json'))?.events || [];
+  const evs = cal.filter(e => e.c === 'USD' && BLS[e.t]); const extra = Object.keys(BLS).filter(t => !evs.some(e => e.t === t)).map(t => ({ t, c: 'USD', d: new Date().toISOString(), p: '' }));
+  const data = await fetchBLSSeries(Object.values(BLS).map(m => m.s), new Date().getUTCFullYear());
+  for (const e of [...evs, ...extra]) { const pts = data.get(BLS[e.t].s); const ym = pts[0].ym;
+    console.log('BLS|' + e.t + '|latest ' + Math.floor(ym / 12) + '-' + (ym % 12 + 1) + '|' + blsFigure(e, pts, ym) + '|calendar previous ' + (e.p || '-') + '|release ' + e.d + '|ref ' + (Math.floor(blsRefMonth(e) / 12) + '-' + (blsRefMonth(e) % 12 + 1)) + '|actual ' + (e.a || '-')); }
 } else if (process.argv.includes('--week-test')) {
   const w = fetchFFWeek(weekSunday(0)).filter(e => CURRENCIES.has(e.c)); console.log('this week', weekSunday(0).toISOString(), w.length); for (const e of w.filter(e => e.i !== 'Low')) console.log(e.d, e.i, e.c, e.t, e.f, e.p);
 } else if (process.argv.includes('--ff-test')) {
@@ -666,6 +738,14 @@ if (process.argv.includes('--cal-test')) {
   const items = await fetchSummaryHeadlines(summaryQuery(e), /Warsh|Fed|FOMC/i);
   const nm = (t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
   for (const x of pickHeadlines(items, Date.parse(d) - 3 * 60000, 3, new Set(), !(IMPACT[0].re.test(t) || IMPACT[1].re.test(t)), nm)) console.log('-', x.d, x.s, '|', x.t, '\n  →', await translateAr(x.t));
+} else if (process.argv.includes('--sum-test')) {
+  const cal=(await readJson('data/calendar.json')).events.filter(e=>e.d==='2026-12-04T13:30:00.000Z');
+  for (const e of cal){const q=summaryQuery(e);console.log('Q',e.t,q);
+    const kw=new RegExp('Fed|FOMC|Federal Reserve|'+(TOPIC.find(([re])=>re.test(e.t))||[,''])[1].split(' ').join('|'),'i');
+    const items=await fetchSummaryHeadlines(q,kw);console.log('items',items.length);
+    items.slice(0,25).forEach(x=>console.log('  ',x.d,'|',x.s,'| wire',WIRES.test(x.s),'| says',SAYS.test(x.t),'|',x.t.slice(0,110)));
+    const picked=pickHeadlines(items,Date.parse(e.d)-180000,3,new Set(),true,'');console.log('picked',picked.map(x=>x.s+': '+x.t));}
+  await summaries(); console.log(JSON.stringify(await readJson('data/summaries.json')).slice(0,1500));
 } else if (process.argv.includes('--news-test')) {
   await news(); const d = await readJson('data/news.json');
   for (const k of ['gold', 'crypto', 'markets']) { console.log('==', k); for (const x of d[k].slice(0, 8)) console.log('  ', Math.round((Date.now() - Date.parse(x.d)) / 60000) + 'm', x.s, '|', x.t.slice(0, 80)); }
