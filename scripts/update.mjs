@@ -740,7 +740,7 @@ if (process.argv.includes('--cal-test')) {
   for (const x of pickHeadlines(items, Date.parse(d) - 3 * 60000, 3, new Set(), !(IMPACT[0].re.test(t) || IMPACT[1].re.test(t)), nm)) console.log('-', x.d, x.s, '|', x.t, '\n  →', await translateAr(x.t));
 } else if (process.argv.includes('--sum-test')) {
   const cal=(await readJson('data/calendar.json')).events.filter(e=>e.d==='2026-12-04T13:30:00.000Z');
-  for (const e of cal){const q=summaryQuery(e);console.log('Q',e.t,q);
+  for (const e of cal){const q=summaryQuery(e);console.log('Q',e.t,q);if(!q)continue;
     const kw=new RegExp('Fed|FOMC|Federal Reserve|'+(TOPIC.find(([re])=>re.test(e.t))||[,''])[1].split(' ').join('|'),'i');
     const items=await fetchSummaryHeadlines(q,kw);console.log('items',items.length);
     items.slice(0,25).forEach(x=>console.log('  ',x.d,'|',x.s,'| wire',WIRES.test(x.s),'| says',SAYS.test(x.t),'|',x.t.slice(0,110)));
