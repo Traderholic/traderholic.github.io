@@ -609,11 +609,13 @@ async function translateAr(text) {
   return null;
 }
 const SAYS = /\bsays?\b|\bsaid\b|\bsees\b|\bwarns?\b|\bsignals?\b|\bstresses\b|\bexpects?\b|\bholds?\b|\bcuts?\b|\braises?\b|\bkeeps?\b|\bleaves?\b|\brises?\b|\bfalls?\b|\bjumps?\b|\bslows?\b|\bcools?\b|\bbeats?\b|\bmiss(es)?\b|:/i;
+// data releases: a wire headline after the release with a figure or a move word is the news itself ("payrolls fell by 6,000")
+const DATA_HEAD = /\d|\bfell\b|\bfalls?\b|\brose\b|\brises?\b|\blost\b|\bshed\b|\badded\b|\badds?\b|unexpectedly|\bjump|\bdrop|\bdeclin|\bclimb|\bedge|\btick|\bslump|\bsurge|\bbeat|\bmiss|\bcool|\bslow|\bhot/i;
 function pickHeadlines(items, since, max, skip = new Set(), mustWire = false, name = '') {
   const words = t => new Set(t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3));
   const score = x => (SAYS.test(x.t) ? 3 : 0) + (name && x.t.includes(name) ? 2 : 0) + (WIRES.test(x.s) ? 1.5 : 0);
   const picked = [];
-  const good = items.filter(x => Date.parse(x.d) >= since && !NOT_NEWS.test(x.t) && !skip.has(x.t) && (!mustWire || WIRES.test(x.s)) && SAYS.test(x.t))
+  const good = items.filter(x => Date.parse(x.d) >= since && !NOT_NEWS.test(x.t) && !skip.has(x.t) && (!mustWire || WIRES.test(x.s)) && (SAYS.test(x.t) || (mustWire && DATA_HEAD.test(x.t))))
     .sort((a, b) => score(b) - score(a) || Date.parse(b.d) - Date.parse(a.d));
   for (const x of good) {
     const w = words(x.t);
@@ -678,7 +680,7 @@ async function summaries() {
     if (!items.length) continue;
     const skip = new Set((cur?.items || []).map(x => x.en));
     const nm = (e.t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
-    const picked = pickHeadlines(items, t - 3 * 60000, 3, skip, !isTalk, nm);
+    const picked = pickHeadlines(items, isTalk || isDoc ? t - 3 * 60000 : t, 3, skip, !isTalk, nm);
     console.log('summary check', stage, e.t, 'headlines', items.length, 'picked', picked.length);
     // data releases: one headline from a top wire is enough (it is usually out within minutes); otherwise wait for two
     const topWire = picked.some(x => /Bloomberg|Reuters|Associated Press|\bAP\b|CNBC|Wall Street Journal|MarketWatch|Dow Jones/i.test(x.s || ''));
