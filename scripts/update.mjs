@@ -617,8 +617,8 @@ const TOPIC = [
 ];
 function summaryQuery(e) {
   const bank = BANK[e.c]; if (!bank) return null;
-  const name = (e.t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1];
-  if (IMPACT[0].re.test(e.t) || IMPACT[1].re.test(e.t)) return name ? `(${name} OR ${bank}) when:2h` : `(${bank} OR "rate decision") when:2h`;
+  const name = (e.t.match(/([A-Z][a-z]+(?: (?:de|van|von|del|da|di) [A-Z][a-z]+)?) (?:Speaks|Testifies|Speech)/) || [])[1];
+  if (IMPACT[0].re.test(e.t) || IMPACT[1].re.test(e.t)) return name ? `(${name.includes(' ') ? '"' + name + '"' : name} OR ${bank}) when:2h` : `(${bank} OR "rate decision") when:2h`;
   if (e.c !== 'USD') return null;
   const tp = TOPIC.find(([re]) => re.test(e.t)); return tp ? `US ${tp[1]} when:2h` : null;
 }
@@ -696,16 +696,18 @@ async function summaries() {
     if (now - (SUM_LAST.get(key + stage) || 0) < 60000) continue; // at most one news query a minute per event
     SUM_LAST.set(key + stage, now);
     let items = [];
-    const nm0 = (e.t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1];
+    const nm0 = (e.t.match(/([A-Z][a-z]+(?: (?:de|van|von|del|da|di) [A-Z][a-z]+)?) (?:Speaks|Testifies|Speech)/) || [])[1];
     const POLICY = 'rate|inflation|policy|econom|labou?r|jobs|prices|hike|cut|growth|recession|tariff|yields?|currency|sterling|dollar|euro|yen';
     const kw0 = new RegExp([nm0, { USD: 'Fed|FOMC|Federal Reserve', EUR: 'ECB|Lagarde', GBP: 'BoE|Bank of England|Bailey', JPY: 'BoJ|Bank of Japan|Ueda' }[e.c] || 'Fed'].filter(Boolean).join('|') + (isTalk ? '' : '|' + (TOPIC.find(([re]) => re.test(e.t)) || [, ''])[1].split(' ').join('|')), 'i');
     const bankRe = { USD: /\bFed\b|FOMC|Federal Reserve/i, EUR: /\bECB\b|European Central Bank/i, GBP: /\bBoE\b|\bBOE\b|Bank of England/i, JPY: /\bBoJ\b|\bBOJ\b|Bank of Japan/i }[e.c] || /\bFed\b/;
-    const kw = isTalk ? { test: t => bankRe.test(t) || (!!nm0 && t.includes(nm0) && new RegExp(POLICY, 'i').test(t)) }
+    // the central bank itself, never a look-alike acronym (India's 'ECB' = external commercial borrowing)
+    const NOT_BANK = /India|Indian|\bECBs\b|borrowing|fundrais|rupee|\bRBI\b/i;
+    const kw = isTalk ? { test: t => !NOT_BANK.test(t) && ((bankRe.test(t) && new RegExp(POLICY + '|says|said|warns|signals|speech|president|chief|governor|chair', 'i').test(t)) || (!!nm0 && t.includes(nm0.split(' ').at(-1)))) }
       : isDoc ? { test: t => bankRe.test(t) && /minutes|statement|officials|policymakers/i.test(t) } : kw0;
     items = await fetchSummaryHeadlines(summaryQuery(e), kw);
     if (!items.length) continue;
     const skip = new Set((cur?.items || []).map(x => x.en));
-    const nm = (e.t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
+    const nm = (e.t.match(/([A-Z][a-z]+(?: (?:de|van|von|del|da|di) [A-Z][a-z]+)?) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
     const picked = pickHeadlines(items, isTalk || isDoc ? t - 3 * 60000 : t, 3, skip, !isTalk, nm);
     console.log('summary check', stage, e.t, 'headlines', items.length, 'picked', picked.length);
     // data releases: one headline from a top wire is enough (it is usually out within minutes); otherwise wait for two
@@ -718,7 +720,7 @@ async function summaries() {
     store[key] = entry; changed = true;
     console.log('summary', stage, e.c, e.t, out.map(x => x.ar).join(' | '));
     if (cfg?.appId && process.env.ONESIGNAL_API_KEY && !process.env.DRY) {
-      const who = (e.t.match(/([A-Z][a-z]+) (?:Speaks|Testifies)/) || [])[1];
+      const who = (e.t.match(/([A-Z][a-z]+(?: (?:de|van|von|del|da|di) [A-Z][a-z]+)?) (?:Speaks|Testifies|Speech)/) || [])[1];
       const title = isTalk ? `🎙️ ${stage === 2 ? 'تحديث: ' : ''}أبرز ما قيل · ${BANK_AR[e.c] || e.c}${who ? ' (' + who + ')' : ''}` : `📰 ملخص الخبر · ${e.t}`;
       await sendPush(cfg, 'sum|' + stage + '|' + key, title, out.map(x => '• ' + x.ar).join('\n'));
     }
@@ -773,7 +775,7 @@ if (process.argv.includes('--cal-test')) {
   const [d, c, t] = process.argv[process.argv.indexOf('--summary-test') + 1].split('|');
   const e = { d, c, t, i: 'High' }; console.log('query:', summaryQuery(e));
   const items = await fetchSummaryHeadlines(summaryQuery(e), /Warsh|Fed|FOMC/i);
-  const nm = (t.match(/([A-Z][a-z]+) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
+  const nm = (t.match(/([A-Z][a-z]+(?: (?:de|van|von|del|da|di) [A-Z][a-z]+)?) (?:Speaks|Testifies|Speech)/) || [])[1] || '';
   for (const x of pickHeadlines(items, Date.parse(d) - 3 * 60000, 3, new Set(), !(IMPACT[0].re.test(t) || IMPACT[1].re.test(t)), nm)) console.log('-', x.d, x.s, '|', x.t, '\n  →', await translateAr(x.t));
 } else if (process.argv.includes('--news-test')) {
   await news(); const d = await readJson('data/news.json');
