@@ -73,7 +73,7 @@ const SYN = [
   [/inflation rate|consumer price index|\bcpi\b/g, ' cpi '],
   [/producer price index|\bppi\b/g, ' ppi '],
   [/federal funds rate|fed interest rate decision|interest rate decision|official bank rate|main refinancing rate|policy rate|bank rate/g, ' ratedecision '],
-  [/gdp growth rate|\bgdp\b/g, ' gdp '],
+  [/gdp growth rate|gross domestic product|\bgdp\b/g, ' gdp '],
   [/\bprel\b|\bprelim\b|\bflash\b|preliminary/g, ' prelim '],
   [/\badv\b|advance/g, ' advance '],
   [/retail sales ex autos/g, ' core retail sales '],
