@@ -1,0 +1,14 @@
+name: dbg
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/update.mjs --fxs-test
+      - run: |
+          node -e '
+          const u="https://calendar-api.fxstreet.com/en/api/v1/eventDates/2026-12-09T00:00:00Z/2026-12-11T13:00:00Z?volatilities=HIGH&volatilities=MEDIUM&volatilities=LOW&countries=UK&countries=US&countries=EMU&countries=DE";
+          fetch(u,{headers:{"user-agent":"Mozilla/5.0",accept:"application/json",origin:"https://www.fxstreet.com",referer:"https://www.fxstreet.com/"}}).then(r=>r.json()).then(j=>{for(const x of j)console.log("FX|"+x.dateUtc+"|"+x.countryCode+"|"+x.volatility+"|"+x.name+"|a="+x.actual+"|p="+x.previous+"|r="+x.revised+"|c="+x.consensus)})'
