@@ -5,6 +5,7 @@ name: Update market data
 # The hourly schedule keeps one job queued behind it, so the next one starts the moment the
 # current one ends; a running job is never cancelled. New script code is picked up by the
 # watcher itself (it restarts in-process), so pushes to scripts/ need no new job.
+# (Re-saved 2026-12-14 to re-register the hourly schedule after it stopped firing.)
 on:
   schedule:
     - cron: '7 * * * *'
