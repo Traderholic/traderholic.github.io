@@ -5,7 +5,7 @@ name: Update market data
 # The hourly schedule keeps one job queued behind it, so the next one starts the moment the
 # current one ends; a running job is never cancelled. New script code is picked up by the
 # watcher itself (it restarts in-process), so pushes to scripts/ need no new job.
-# (Re-saved 2026-12-14 to re-register the hourly schedule after it stopped firing.)
+# Each job also queues its successor itself (see 'Queue the next watcher'), so a stalled schedule never leaves a gap.
 on:
   schedule:
     - cron: '7 * * * *'
@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: update-data
@@ -30,6 +31,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      # Self-chaining: GitHub's hourly schedule sometimes stops firing for hours. Queue the next watcher now;
+      # it waits behind this one (same concurrency group) and starts the moment this one ends, even if it fails.
+      - name: Queue the next watcher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run update-data.yml --ref main -R "$GITHUB_REPOSITORY" || echo "queue failed (the hourly schedule is the backup)"
       - name: Watch calendar and news
         env:
           ONESIGNAL_API_KEY: ${{ secrets.ONESIGNAL_API_KEY }}
@@ -38,3 +45,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node scripts/update.mjs --watch
+      # second chance: if the queued run above was lost, queue one again on the way out
+      - name: Make sure a watcher follows
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh run list -R "$GITHUB_REPOSITORY" -w update-data.yml -s pending --json databaseId -q length 2>/dev/null || echo 0)
+          q=$(gh run list -R "$GITHUB_REPOSITORY" -w update-data.yml -s queued --json databaseId -q length 2>/dev/null || echo 0)
+          if [ "$n" = "0" ] && [ "$q" = "0" ]; then gh workflow run update-data.yml --ref main -R "$GITHUB_REPOSITORY" || true; fi

@@ -72,7 +72,7 @@ const SYN = [
   [/continuing jobless claims|continuing claims/g, ' contclaims '],
   [/inflation rate|consumer price index|\bcpi\b/g, ' cpi '],
   [/producer price index|\bppi\b/g, ' ppi '],
-  [/federal funds rate|fed interest rate decision|interest rate decision|official bank rate|main refinancing rate|policy rate|bank rate/g, ' ratedecision '],
+  [/federal funds rate|fed interest rate decision|interest rate decision|official bank rate|main refinancing (?:operations )?rate|policy rate|bank rate/g, ' ratedecision '],
   [/gdp growth rate|gross domestic product|\bgdp\b/g, ' gdp '],
   [/\bprel\b|\bprelim\b|\bflash\b|preliminary/g, ' prelim '],
   [/\badv\b|advance/g, ' advance '],
@@ -86,6 +86,7 @@ function toks(title) {
   for (const [re, r] of SYN) s = s.replace(re, r);
   return new Set(s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean));
 }
+const SECTORS = ['manufacturing', 'services', 'composite', 'construction'];
 const isCore = s => /\bcore\b|ex food|ex autos|excl/i.test(s);
 const period = t => (t.has('mom') ? 'mom' : t.has('yoy') ? 'yoy' : t.has('qoq') ? 'qoq' : '');
 const num = s => { const m = String(s ?? '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
@@ -113,9 +114,14 @@ function matchTV(ff, tvList, used) {
   for (const tv of tvList) {
     if (used.has(tv.id) || tv.actual == null || tv.currency !== ff.c) continue;
     if (region && tv.country !== region) continue;
-    if (Math.abs(Date.parse(tv.date) - ts) > 10 * 60000) continue;
+    // tentative times (e.g. the Bank of Japan announces when its meeting ends): allow a few hours
+    if (Math.abs(Date.parse(tv.date) - ts) > (tv.tentative ? 4 * 3600000 : 10 * 60000)) continue;
     const tt = toks(tv.title);
     if (isCore(tv.title) !== fc) continue;
+    // never cross sectors: a manufacturing figure is never filled from a services or composite one
+    const fs = SECTORS.filter(w => ft.has(w)), tsx = SECTORS.filter(w => tt.has(w));
+    if (fs.length && tsx.length && fs.join() !== tsx.join()) continue;
+    if ((fs.length === 0) !== (tsx.length === 0) && ft.has('pmi')) continue;
     const tper = period(tt); if (fper && tper && fper !== tper) continue;
     const prevOk0 = near(num(ff.p), tv.previous);
     if (fper && !tper && !prevOk0) continue;
@@ -180,6 +186,14 @@ const FXS_C = { US: 'US', EMU: 'EU', UK: 'GB', JP: 'JP', DE: 'DE', FR: 'FR', IT:
 // a few FXStreet names worded differently from ForexFactory's
 const fxsTitle = n => n.replace(/^Michigan /, 'UoM ').replace(/^UoM 1-year Consumer Inflation Expectations?/, 'UoM Inflation Expectations')
   .replace(/Industrial Output/, 'Industrial Production');
+// Bank of England vote split, ForexFactory's order: hike-cut-unchanged (e.g. 6-0-3), built from FXStreet's three counts
+const VOTES = /Bank Rate Votes|Rate Votes/i;
+function votesFrom(e, fx) {
+  const t = Date.parse(e.d), at = re => fx.find(x => x.country === 'GB' && re.test(x.title) && x.actual != null && Math.abs(Date.parse(x.date) - t) <= 10 * 60000)?.actual;
+  const h = at(/Vote Rate Hike/i), c = at(/Vote Rate Cut/i), u = at(/Vote Rate Unchanged/i);
+  if ([h, c, u].some(v => v == null || !Number.isInteger(v) || v < 0 || v > 9) || h + c + u !== 9) return null;
+  return `${h}-${c}-${u}`;
+}
 async function fetchFXS(fromMs, toMs) {
   const iso = t => new Date(t).toISOString().slice(0, 19) + 'Z';
   const url = `https://calendar-api.fxstreet.com/en/api/v1/eventDates/${iso(fromMs)}/${iso(toMs)}?volatilities=HIGH&volatilities=MEDIUM&volatilities=LOW` + Object.keys(FXS_C).map(c => '&countries=' + c).join('');
@@ -188,7 +202,7 @@ async function fetchFXS(fromMs, toMs) {
   const j = await r.json();
   // same shape as TradingView's events so one matcher serves both
   return (Array.isArray(j) ? j : []).map(x => ({ id: 'fxs' + x.id, title: fxsTitle(x.name), actual: x.actual, previous: x.revised ?? x.previous, forecast: x.consensus,
-    date: x.dateUtc, currency: x.currencyCode, country: FXS_C[x.countryCode] || x.countryCode, unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' }));
+    date: x.dateUtc, tentative: !!x.isTentative, currency: x.currencyCode, country: FXS_C[x.countryCode] || x.countryCode, unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' }));
 }
 async function fetchTV(fromMs, toMs) {
   const url = `https://economic-calendar.tradingview.com/events?from=${new Date(fromMs).toISOString()}&to=${new Date(toMs).toISOString()}&countries=US,EU,DE,FR,IT,ES,GB,JP,CN`;
@@ -285,7 +299,7 @@ async function calendar() {
 
   // Actual results for released events (last 3 days) that still lack one.
   const now = Date.now();
-  const need = events.filter(e => !e.a && e.i !== 'Holiday' && !/Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction|Bank Holiday/i.test(e.t)
+  const need = events.filter(e => !e.a && e.i !== 'Holiday' && !/Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction|Bank Holiday|Summary|Summit/i.test(e.t)
     && Date.parse(e.d) <= now && Date.parse(e.d) >= now - 3 * 86400000);
   // 0) official agency data for the big US releases: fastest and exact
   if (need.length) { try { await blsActuals(need, now); } catch (err) { console.log('bls', String(err.message || err).slice(0, 200)); } }
@@ -300,17 +314,19 @@ async function calendar() {
     } catch (err) { console.log('ff actuals', String(err.message || err)); }
   }
   // 2) FXStreet: seconds after release, every country we list
-  const needF = need.filter(e => !e.a && !e.m && now - Date.parse(e.d) < 2 * 86400000);
+  const early = events.filter(e => e.i === 'High' && !e.a && !e.m && IMPACT[1].re.test(e.t) && Date.parse(e.d) > now && Date.parse(e.d) - now < 60 * 60000);
+  const needF = need.filter(e => !e.a && !e.m && now - Date.parse(e.d) < 2 * 86400000).concat(early);
   if (needF.length) {
     try {
       const fx = await fetchFXS(now - 2 * 86400000 - 3600000, now + 3600000);
       const used = new Set(); let n = 0;
-      for (const e of needF) { const m = matchTV(e, fx, used); const a = m && fmtActual(m.actual, e, m); if (a) { used.add(m.id); e.a = a; n++; console.log('actual(fxs)', e.c, e.t, '=>', m.title, e.a); } }
+      for (const e of needF) { if (VOTES.test(e.t)) { const v = votesFrom(e, fx); if (v) { e.a = v; n++; console.log('actual(fxs votes)', e.t, v); } continue; }
+        const m = matchTV(e, fx, used); const a = m && fmtActual(m.actual, e, m); if (a) { used.add(m.id); e.a = a; n++; console.log('actual(fxs)', e.c, e.t, '=>', m.title, e.a); } }
       if (n) console.log('fxs actuals', n, 'of', needF.length);
     } catch (err) { console.log('fxs', String(err.message || err).slice(0, 150)); }
   }
   // 3) TradingView: slower (minutes), kept as the last fallback
-  const need2 = need.filter(e => !e.a);
+  const need2 = need.filter(e => !e.a && !VOTES.test(e.t)); // vote splits only from FXStreet's three vote counts
   if (need2.length) {
     try {
       const tv = await fetchTV(now - 3 * 86400000 - 3600000, now + 3600000);
@@ -329,13 +345,14 @@ async function calendar() {
 // Seconds until the next check: fast right around a release, slower otherwise.
 async function nextDelay() {
   const d = await readJson('data/calendar.json'); const now = Date.now();
-  const SPEECH = /Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction|Holiday/i;
+  const SPEECH = /Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction|Holiday|Summary|Summit/i;
   let delay = 60;
   for (const e of d?.events || []) {
     if (e.i === 'Holiday') continue;
     const t = Date.parse(e.d), big = e.i === 'High' || e.i === 'Medium';
     if (big && !SPEECH.test(e.t) && !e.a && t <= now && now - t < 4 * 60000) return 5;            // just released: every 5 s
     if (big && t > now && t - now < 3 * 60000) delay = Math.min(delay, 10);                         // about to release
+    if (e.i === 'High' && !e.a && /Rate|Votes/.test(e.t) && !SPEECH.test(e.t) && t > now && t - now < 45 * 60000) delay = Math.min(delay, 15); // a bank may announce early
     if (big && !SPEECH.test(e.t) && !e.a && t <= now && now - t < 40 * 60000) delay = Math.min(delay, 12);
     if (e.i === 'High' && t <= now && now - t < 95 * 60000) delay = Math.min(delay, 30);           // summary window
     if (e.i === 'Low' && !e.a && t <= now && now - t < 10 * 60000) delay = Math.min(delay, 20);
@@ -395,6 +412,27 @@ const FEEDS = {
     fallback: [{ url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html', source: 'CNBC' }]
   }
 };
+const AR = /[\u0600-\u06FF]/;
+// sources written in another script (e.g. Hebrew outlets re-posting Arabic text) are not shown
+const BAD_SRC = /[\u0590-\u05FF\u0400-\u04FF]|Howl\.Link|mqalat/i;
+// markets: must be about markets/the economy, never local prices or politics
+const MKT_MUST = /الأسهم|أسهم|سهم|وول ستريت|ناسداك|داو جونز|إس آند بي|ستاندرد آند بورز|مؤشر|المؤشرات|الفيدرالي|الفائدة|التضخم|الدولار|السندات|عوائد|البنك المركزي|البنوك المركزية|المركزي الأوروبي|بنك اليابان|بنك إنجلترا|النفط|برنت|الأسواق|العقود الآجلة|نيكي|الوظائف|البطالة|الاقتصاد الأمريكي|الركود|الين|اليورو|الإسترليني|الفوركس|الرسوم الجمركية|وول ستريت/;
+const MKT_NOT = /جنيه|ريال|درهم|دينار|ليرة|جورنال|تاسي|السعودية|المصرية|مصر|الكويت|دبي|أبوظبي|قطر|سندات خزانة بـ/;
+const GOLDY = /الذهب|الفضة|المعدن الأصفر|المعدن النفيس|الأونصة|الأوقية/, MKT_CORE = /الأسهم|أسهم|وول ستريت|ناسداك|داو جونز|مؤشر|النفط|الأسواق|العقود الآجلة/;
+function okNews(key, cfg, x) {
+  if (!x || !x.t || BAD_SRC.test(x.s || '')) return false;
+  if (LOCAL_MKT.test(x.t) || (cfg.exclude && cfg.exclude.test(x.t))) return false;
+  const ar = AR.test(x.t);
+  if (ar && cfg.must && !cfg.must.test(x.t)) return false;
+  if (ar && !goodTitle(x.t)) return false;
+  if (key === 'markets' && ar && (!MKT_MUST.test(x.t) || MKT_NOT.test(x.t) || (GOLDY.test(x.t.split(/\s+/).slice(0, 4).join(' ')) && !MKT_CORE.test(x.t)))) return false;
+  return true;
+}
+// near-duplicate check: same story from different outlets
+const STOP = new Set(['اليوم', 'مع', 'في', 'من', 'على', 'إلى', 'الى', 'عن', 'بعد', 'قبل', 'وسط', 'بين', 'حتى', 'أن', 'التي', 'الذي', 'هل']);
+const norm = w => w.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(وال|بال|لل|فال|كال|ال|و)(?=..)/, '');
+const words = t => new Set(t.split(/[^\p{L}\p{N}.]+/u).filter(w => w.length > 2 && !STOP.has(w)).map(norm));
+const similar = (a, b) => { let i = 0; for (const w of a) if (b.has(w)) i++; const u = a.size + b.size - i; return u > 0 && i / u >= 0.4; };
 async function getRetry(url) {
   try { return await get(url, 10000); }
   catch (e) { if (!/^(429|5\d\d) /.test(String(e.message))) throw e; await sleep(2000); return get(url, 10000); }
@@ -404,6 +442,7 @@ async function news() {
   const old = (await readJson(path)) || {};
   const out = { updated: new Date().toISOString() };
   const cutoff = Date.now() - 72 * 3600 * 1000;
+  const taken = new Set();
   for (const [key, cfg] of Object.entries(FEEDS)) {
     let items = [], fetched = 0;
     // several independent sources every time, so one refusing never leaves the section stale
@@ -419,18 +458,27 @@ async function news() {
         catch (e) { console.log('news fallback', key, String(e.message || e)); }
       }
     }
-    if (cfg.exclude) items = items.filter(x => !cfg.exclude.test(x.t) && !LOCAL_MKT.test(x.t));
-    if (!cfg.exclude) items = items.filter(x => !LOCAL_MKT.test(x.t));
-    if (cfg.must) items = items.filter(x => cfg.must.test(x.t) || !/[\u0600-\u06FF]/.test(x.t));
-    items = items.filter(x => goodTitle(x.t) || !/[\u0600-\u06FF]/.test(x.t));
     items.forEach(x => { x.s = cleanSrc(x.s).replace(/ on MSN$/, ''); });
-    // keep what we already had: a source refusing this round can never push older headlines to the top
+    // keep what we already had: a source refusing this round can never push older headlines to the top.
+    // Old items go through the same filters, so a rule added later also cleans what is already on the site.
     items.push(...(old[key] || []));
-    const seen = new Set(), seenU = new Set();
-    items = items.filter(x => Date.parse(x.d) >= cutoff && Date.parse(x.d) <= Date.now() + 600000)
-      .sort((a, b) => b.d.localeCompare(a.d))
-      .filter(x => { const k = x.t.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 60); if (seen.has(k) || seenU.has(x.u)) return false; seen.add(k); seenU.add(x.u); return true; })
-      .slice(0, 30);
+    items = items.filter(x => okNews(key, cfg, x));
+    // Arabic headlines only; English ones only if a section would otherwise be nearly empty
+    const ar = items.filter(x => AR.test(x.t));
+    if (new Set(ar.map(x => x.u)).size >= 6) items = ar;
+    const seen = new Set(), seenU = new Set(), kept = [], perSrc = new Map();
+    for (const x of items.filter(x => Date.parse(x.d) >= cutoff && Date.parse(x.d) <= Date.now() + 600000).sort((a, b) => b.d.localeCompare(a.d))) {
+      const k = x.t.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 60);
+      if (seen.has(k) || seenU.has(x.u) || taken.has(x.u) || taken.has(k)) continue;
+      // the same story from many outlets: keep the newest wording only
+      const w = words(x.t); if (kept.some(y => similar(w, y.w))) continue;
+      const src = x.s || '?'; if ((perSrc.get(src) || 0) >= 3) continue;
+      seen.add(k); seenU.add(x.u); perSrc.set(src, (perSrc.get(src) || 0) + 1); kept.push({ x, w });
+      if (kept.length >= 30) break;
+    }
+    items = kept.map(k => k.x);
+    // a headline shown in one section is not repeated in the next
+    for (const x of items) { taken.add(x.u); taken.add(x.t.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 60)); }
     out[key] = items;
     const newest = out[key][0] ? Math.round((Date.now() - Date.parse(out[key][0].d)) / 60000) : -1;
     console.log('news', key, 'fetched', fetched, 'kept', items.length, 'newest', newest, 'min ago');
@@ -517,7 +565,7 @@ async function sentiment() {
    push-config.json holds the public App ID; the API key comes from the ONESIGNAL_API_KEY secret. */
 import { createHash } from 'node:crypto';
 const IMPACT = [
-  { re: /Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing/i, up: null },
+  { re: /Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Summary|Summit/i, up: null },
   { re: /Funds Rate|Rate Decision|Interest Rate|Cash Rate|Bank Rate|Refinancing Rate|Policy Rate|Deposit Facility/i, up: 'hawk' },
   { re: /CPI|PCE|PPI|Inflation|Price Index|Employment Cost|Average Hourly Earnings/i, up: 'hawk' },
   { re: /Unemployment Rate/i, up: 'weak' }, { re: /Claims/i, up: 'weak' }
@@ -544,6 +592,7 @@ async function sendPush(cfg, key, heading, body) {
   return r.ok;
 }
 function resultLine(e) {
+  if (VOTES.test(e.t)) return `${e.t}: ${e.a}` + (e.f ? ` (المتوقع ${e.f})` : '');
   const a = num(e.a), f = num(e.f);
   if (IMPACT[1].re.test(e.t)) {
     const p = num(e.p); const w = p == null || a == null ? '' : a > p ? 'رفع' : a < p ? 'خفض' : 'تثبيت';
@@ -575,7 +624,7 @@ async function pushAlerts() {
     const t = Date.parse(d);
     // before
     const preKey = 'pre|' + d + '|' + list.map(e => e.c + e.t).join(',');
-    if (t - now > 0 && t - now <= 15.5 * 60000 && !log.sent[preKey]) {
+    if (t - now > 0 && t - now <= 15.5 * 60000 && !log.sent[preKey] && !list.some(e => e.a)) {
       const mins = Math.max(1, Math.round((t - now) / 60000));
       const body = list.map(e => `${e.c} · ${e.t}${e.f ? ' (المتوقع ' + e.f + ')' : ''}`).join('\n') + '\nانتبه: السبريد يتسع والحركة تكون قوية.';
       const mw = mins === 1 ? 'دقيقة' : mins === 2 ? 'دقيقتين' : mins <= 10 ? mins + ' دقائق' : mins + ' دقيقة';
@@ -758,6 +807,15 @@ if (process.argv.includes('--cal-test')) {
     const m = matchTV({ ...e, a: undefined }, fx, used); const a = m && fmtActual(m.actual, e, m); if (m) used.add(m.id);
     if (!a) { miss++; console.log('MISS', e.d, e.c, e.i, e.t, 'have', e.a); } else if (a === e.a) { ok++; console.log('OK  ', e.c, e.t, a, '<=', m.title); } else { bad++; console.log('DIFF', e.d, e.c, e.i, e.t, 'have', e.a, 'fxs', a, '<=', m.title); } }
   console.log('ok', ok, 'diff', bad, 'miss', miss);
+} else if (process.argv.includes('--fxs-week')) {
+  // readiness check: every upcoming High/Medium figure this week must have a matching FXStreet event (and a BLS series for US data)
+  const cal = await readJson('data/calendar.json'); const now = Date.now();
+  const fx = (await fetchFXS(now - 3600000, now + 7 * 86400000)).map(x => ({ ...x, actual: x.actual ?? x.previous ?? x.forecast ?? 0 }));
+  console.log('fxs events', fx.length); let ok = 0, miss = 0;
+  for (const e of cal.events) { if ((e.i !== 'High' && e.i !== 'Medium') || Date.parse(e.d) < now - 3600000 || /Speaks|Testif|Press Conference|Statement|Minutes|Meeting|Speech|Hearing|Auction|Holiday|Summary|Summit/i.test(e.t)) continue;
+    if (VOTES.test(e.t)) { const fv = fx.map(x => ({ ...x, actual: /Vote/.test(x.title) ? (x.forecast ?? x.actual) : x.actual })); const v = votesFrom(e, fv); console.log(v ? 'OK  ' : 'MISS', e.d, e.i, e.c, e.t, 'forecast', e.f, 'built from fxs consensus', v); v ? ok++ : miss++; continue; }
+    const m = matchTV({ ...e, a: undefined }, fx, new Set()); if (m) { ok++; console.log('OK  ', e.d, e.i, e.c, e.t, '<=', m.title, BLS[e.t] && e.c === 'USD' ? '(+BLS)' : ''); } else { miss++; console.log('MISS', e.d, e.i, e.c, e.t, 'p', e.p, 'f', e.f); } }
+  console.log('ok', ok, 'miss', miss);
 } else if (process.argv.includes('--bls-test')) {
   // dry run: latest published figures, compared with each calendar event's "previous" (the last release)
   const cal = (await readJson('data/calendar.json'))?.events || [];
