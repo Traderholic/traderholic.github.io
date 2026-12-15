@@ -1193,6 +1193,7 @@ function fxOpen(now){
 }
 // US holidays: CME (which most brokers follow for gold and FX) halts early and reopens at 18:00 New York.
 // Christmas / New Year / Good Friday close the whole day; other market holidays halt 13:00–18:00 New York.
+// Christmas Eve: CME metals and FX halt at 12:45 CT (13:45 New York), equity index at 12:15 CT.
 function fxHalts(){
   const out=[];
   (typeof HOLIDAYS!=='undefined'&&HOLIDAYS||[]).forEach(h=>{
@@ -1206,7 +1207,7 @@ function fxHalts(){
     const full=/الكريسماس|رأس السنة|الجمعة العظيمة/.test(h.n);
     const prev=new Date(Date.UTC(y,m-1,d-1)),py=prev.getUTCFullYear(),pm=prev.getUTCMonth()+1,pd=prev.getUTCDate();
     const from=!full?zonedToUtc(y,m,d,13,'America/New_York')
-      :/الكريسماس/.test(h.n)?zonedToUtc(py,pm,pd,13,'America/New_York',15):zonedToUtc(py,pm,pd,17,'America/New_York');
+      :/الكريسماس/.test(h.n)?zonedToUtc(py,pm,pd,13,'America/New_York',45):zonedToUtc(py,pm,pd,17,'America/New_York');
     let to=zonedToUtc(y,m,d,18,'America/New_York');
     if(wd===5)to=zonedToUtc(y,m,d+2,17,'America/New_York'); // Friday holiday: back with the normal Sunday open
     out.push({from,to,name:h.n.replace(/\s*\(.*\)/,'')});
@@ -1350,7 +1351,7 @@ function renderSessions(){
     wb.hidden=false;
     document.getElementById('weekendText').textContent='تداول الذهب والفوركس متوقف عند أغلب شركات التداول بسبب عطلة '+halt.name+' في أمريكا، ويرجع تقريباً '+(kwDayName(halt.to)!==kwDayName(now)?kwDayName(halt.to)+' ':'')+'الساعة '+kwFmt(halt.to)+' بتوقيت الكويت (بعد '+dur(halt.to-now)+'). الوقت بالضبط يختلف شوي من شركة لشركة. البتكوين شغّال 24/7.';
     dot.classList.add('off');
-    setStatus('الذهب والفوركس متوقف (عطلة أمريكية)','يرجع تقريباً '+kwFmt(halt.to)+' بتوقيت الكويت');
+    setStatus('الذهب والفوركس متوقف (عطلة أمريكية)','يرجع تقريباً '+(kwDayName(halt.to)!==kwDayName(now)?kwDayName(halt.to)+' ':'')+kwFmt(halt.to)+' بتوقيت الكويت');
   }else if(!fx){
     const no=nextFxOpen(now);
     wb.hidden=false;
