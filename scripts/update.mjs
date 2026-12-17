@@ -56,6 +56,26 @@ async function fetchFF() {
       events.push(e); n++;
     }
     console.log('calendar week from page', S.toISOString().slice(0, 10), n);
+    // ForexFactory's site refuses GitHub's servers (bot check, since Dec 2026), so the page often gives nothing.
+    // Then show that week's schedule from FXStreet as a provisional preview (flag pv); the ForexFactory feed
+    // replaces it day by day as soon as it covers the week.
+    if (!n && !events.some(e => { const t = Date.parse(e.d); return t >= s0 && t < s1; })) {
+      try {
+        const IMPX = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
+        const raw = await fetchFXSRaw(S.getTime() - DAY / 2, S.getTime() + 7 * DAY);
+        let k = 0;
+        for (const x of raw) {
+          const c = x.currencyCode, i = IMPX[x.volatility], t = Date.parse(x.dateUtc);
+          if (!CURRENCIES.has(c) || !i || Number.isNaN(t) || !x.name) continue;
+          const tv = { unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' };
+          const fmt = v => (v == null || v === '' ? '' : fmtActual(+v, {}, tv) || '');
+          const ev = { t: fxsTitle(x.name).trim(), c, d: new Date(t).toISOString(), i, f: fmt(x.consensus), p: fmt(x.revised ?? x.previous), pv: 1 };
+          if (x.isAllDay) ev.m = 'All Day'; else if (x.isTentative) ev.m = 'Tentative';
+          events.push(ev); k++;
+        }
+        console.log('calendar week from fxstreet (provisional)', S.toISOString().slice(0, 10), k);
+      } catch (err) { console.log('calendar week fxstreet', String(err.message || err).slice(0, 120)); }
+    }
   }
   events.forEach(e => { const m = masked.get(keyOf(e)); if (m) e.m = m; });
   const seen = new Set();
@@ -194,12 +214,16 @@ function votesFrom(e, fx) {
   if ([h, c, u].some(v => v == null || !Number.isInteger(v) || v < 0 || v > 9) || h + c + u !== 9) return null;
   return `${h}-${c}-${u}`;
 }
-async function fetchFXS(fromMs, toMs) {
+async function fetchFXSRaw(fromMs, toMs) {
   const iso = t => new Date(t).toISOString().slice(0, 19) + 'Z';
   const url = `https://calendar-api.fxstreet.com/en/api/v1/eventDates/${iso(fromMs)}/${iso(toMs)}?volatilities=HIGH&volatilities=MEDIUM&volatilities=LOW` + Object.keys(FXS_C).map(c => '&countries=' + c).join('');
   const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json', origin: 'https://www.fxstreet.com', referer: 'https://www.fxstreet.com/' }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error('fxs ' + r.status);
   const j = await r.json();
+  return Array.isArray(j) ? j : [];
+}
+async function fetchFXS(fromMs, toMs) {
+  const j = await fetchFXSRaw(fromMs, toMs);
   // same shape as TradingView's events so one matcher serves both
   return (Array.isArray(j) ? j : []).map(x => ({ id: 'fxs' + x.id, title: fxsTitle(x.name), actual: x.actual, previous: x.revised ?? x.previous, forecast: x.consensus,
     date: x.dateUtc, tentative: !!x.isTentative, currency: x.currencyCode, country: FXS_C[x.countryCode] || x.countryCode, unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' }));
@@ -797,7 +821,7 @@ async function publish(msg) {
 await mkdir('data', { recursive: true });
 if (process.argv.includes('--cal-test')) {
   const ev = await fetchFF(); const by = {}; ev.forEach(e => { by[e.d.slice(0, 10)] = (by[e.d.slice(0, 10)] || 0) + 1; }); console.log(by);
-  for (const e of ev.filter(e => e.i !== 'Low' && Date.parse(e.d) > Date.now() - 864e5 && Date.parse(e.d) < Date.now() + 8 * 864e5)) console.log('EV|' + e.d + '|' + e.i + '|' + e.c + '|' + e.t + (e.m ? '|' + e.m : ''));
+  for (const e of ev.filter(e => e.i !== 'Low' && Date.parse(e.d) > Date.now() - 864e5 && Date.parse(e.d) < Date.now() + 8 * 864e5)) console.log('EV|' + e.d + '|' + e.i + '|' + e.c + '|' + e.t + (e.m ? '|' + e.m : '') + (e.pv ? '|PV f=' + e.f + ' p=' + e.p : ''));
 } else if (process.argv.includes('--fxs-test')) {
   // blank the actuals we already have for the last 2 days and see what FXStreet gives back
   const cal = await readJson('data/calendar.json'); const now = Date.now();
