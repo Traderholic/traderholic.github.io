@@ -438,7 +438,18 @@ const FEEDS = {
 };
 const AR = /[\u0600-\u06FF]/;
 // sources written in another script (e.g. Hebrew outlets re-posting Arabic text) are not shown
-const BAD_SRC = /[\u0590-\u05FF\u0400-\u04FF]|Howl\.Link|mqalat/i;
+const BAD_SRC = /[\u0590-\u05FF\u0400-\u04FF]|Howl\.Link|mqalat|Vietnam\.vn|الاستاد|الرياضي|كورة|يلا كورة/i;
+// never market news, in any section (films, sport, …; "بتكوين آراء" = forming opinions, not Bitcoin)
+const OFF_TOPIC = /مارفل|فيلم|مسلسل|بتكوين آ|بتكوين رأ|بتكوين صور|كرة القدم|الدوري|المنتخب/;
+// old articles re-surfacing with a fresh date: monthly archives, or a written date older than 2 days
+const ARCHIVE = /\[سجل|عدد (?:يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/;
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function staleDate(t) {
+  let d = null, m = t.match(/(\d{1,2})[-/.](\d{1,2})[-/.](20\d\d)/);
+  if (m) d = Date.UTC(+m[3], +m[2] - 1, +m[1]);
+  else if ((m = t.match(new RegExp(`(\\d{1,2}) (${AR_MONTHS.join('|')})(?: (20\\d\\d))?`)))) d = Date.UTC(m[3] ? +m[3] : new Date().getUTCFullYear(), AR_MONTHS.indexOf(m[2]), +m[1]);
+  return d != null && !Number.isNaN(d) && (Date.now() - d > 2.5 * 86400000 || d - Date.now() > 1.5 * 86400000);
+}
 // markets: must be about markets/the economy, never local prices or politics
 const MKT_MUST = /الأسهم|أسهم|سهم|وول ستريت|ناسداك|داو جونز|إس آند بي|ستاندرد آند بورز|مؤشر|المؤشرات|الفيدرالي|الفائدة|التضخم|الدولار|السندات|عوائد|البنك المركزي|البنوك المركزية|المركزي الأوروبي|بنك اليابان|بنك إنجلترا|النفط|برنت|الأسواق|العقود الآجلة|نيكي|الوظائف|البطالة|الاقتصاد الأمريكي|الركود|الين|اليورو|الإسترليني|الفوركس|الرسوم الجمركية|وول ستريت/;
 const MKT_NOT = /جنيه|ريال|درهم|دينار|ليرة|جورنال|تاسي|السعودية|المصرية|مصر|الكويت|دبي|أبوظبي|قطر|سندات خزانة بـ/;
@@ -446,17 +457,27 @@ const GOLDY = /الذهب|الفضة|المعدن الأصفر|المعدن ال
 function okNews(key, cfg, x) {
   if (!x || !x.t || BAD_SRC.test(x.s || '')) return false;
   if (LOCAL_MKT.test(x.t) || (cfg.exclude && cfg.exclude.test(x.t))) return false;
+  if (OFF_TOPIC.test(x.t) || ARCHIVE.test(x.t) || staleDate(x.t)) return false;
   const ar = AR.test(x.t);
   if (ar && cfg.must && !cfg.must.test(x.t)) return false;
   if (ar && !goodTitle(x.t)) return false;
-  if (key === 'markets' && ar && (!MKT_MUST.test(x.t) || MKT_NOT.test(x.t) || (GOLDY.test(x.t.split(/\s+/).slice(0, 4).join(' ')) && !MKT_CORE.test(x.t)))) return false;
+  if (key === 'markets' && ar && (!MKT_MUST.test(x.t) || MKT_NOT.test(x.t) || (GOLDY.test(x.t) && !MKT_CORE.test(x.t)))) return false;
   return true;
 }
 // near-duplicate check: same story from different outlets
 const STOP = new Set(['اليوم', 'مع', 'في', 'من', 'على', 'إلى', 'الى', 'عن', 'بعد', 'قبل', 'وسط', 'بين', 'حتى', 'أن', 'التي', 'الذي', 'هل']);
-const norm = w => w.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(وال|بال|لل|فال|كال|ال|و)(?=..)/, '');
-const words = t => new Set(t.split(/[^\p{L}\p{N}.]+/u).filter(w => w.length > 2 && !STOP.has(w)).map(norm));
-const similar = (a, b) => { let i = 0; for (const w of a) if (b.has(w)) i++; const u = a.size + b.size - i; return u > 0 && i / u >= 0.4; };
+const norm = w => w.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^(وال|بال|لل|فال|كال|ال)(?=...)/, '').replace(/^[وفبلك](?=....)/, '').replace(/^ال(?=...)/, '').replace(/(?:يه|ات|ين|ون|ه|ي)$/, m => m).replace(/(?<=....)(?:يه|ات|ين|ون|ه)$/, '');
+// topic words every headline of a section shares; they say nothing about which story it is
+const NEWS_TOPIC = new Set(['ذهب', 'اسعار', 'سعر', 'اونص', 'دولار', 'دولارا', 'مليار', 'مليارات', 'الف', 'يتجه', 'دولار', 'بيتكوين', 'بتكوين', 'عملات', 'مشفره', 'رقميه', 'اسهم', 'اسواق']);
+const words = t => new Set(t.replace(/(\d),(\d)/g, '$1$2').split(/[^\p{L}\p{N}]+/u).filter(w => (w.length > 2 || /^\d+$/.test(w)) && !STOP.has(w) && !/^20\d\d$/.test(w)).map(norm));
+const similar = (a, b) => { let i = 0, k = 0; for (const w of a) if (b.has(w)) { i++; if (!NEWS_TOPIC.has(w)) k++; } const u = a.size + b.size - i; return (u > 0 && i / u >= 0.4) || (k >= 3 && k / Math.min(a.size, b.size) >= 0.3); };
+// a gold headline whose ounce price is far from what every other headline says is a typo or an old article
+function priceOutliers(items) {
+  const val = t => { const m = t.replace(/(\d),(\d{3})/g, '$1$2').match(/(?<![\d.])(\d{4,5}(?:\.\d+)?)\s*(?:دولار|\$)/); const v = m && +m[1]; return v >= 1000 && v <= 30000 ? v : null; };
+  const vs = items.map(x => val(x.t)).filter(Boolean).sort((a, b) => a - b); if (vs.length < 3) return items;
+  const med = vs[vs.length >> 1];
+  return items.filter(x => { const v = val(x.t); return !v || Math.abs(v / med - 1) <= 0.2; });
+}
 async function getRetry(url) {
   try { return await get(url, 10000); }
   catch (e) { if (!/^(429|5\d\d) /.test(String(e.message))) throw e; await sleep(2000); return get(url, 10000); }
@@ -487,6 +508,7 @@ async function news() {
     // Old items go through the same filters, so a rule added later also cleans what is already on the site.
     items.push(...(old[key] || []));
     items = items.filter(x => okNews(key, cfg, x));
+    if (key === 'gold') items = priceOutliers(items);
     // Arabic headlines only; English ones only if a section would otherwise be nearly empty
     const ar = items.filter(x => AR.test(x.t));
     if (new Set(ar.map(x => x.u)).size >= 6) items = ar;
