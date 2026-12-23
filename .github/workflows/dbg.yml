@@ -1,0 +1,22 @@
+name: dbg
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: OneSignal read-only check (no sending)
+        env: { ONESIGNAL_API_KEY: '${{ secrets.ONESIGNAL_API_KEY }}' }
+        run: |
+          node -e '
+          const app=require("./push-config.json").appId;
+          (async()=>{
+            const h={authorization:"Key "+process.env.ONESIGNAL_API_KEY};
+            const r=await fetch("https://api.onesignal.com/notifications?app_id="+app+"&limit=12&kind=1",{headers:h}); const j=await r.json();
+            console.log("notifications status",r.status,"total",j.total_count);
+            for(const n of j.notifications||[]) console.log("N|"+new Date(n.completed_at*1000||n.send_after*1000).toISOString()+"|ok="+n.successful+"|fail="+n.failed+"|errored="+n.errored+"|rem="+n.remaining+"|"+(n.headings?.ar||n.headings?.en));
+            const r2=await fetch("https://api.onesignal.com/apps/"+app,{headers:h}); const a=await r2.json(); console.log("app status",r2.status,"players",a.players,"messageable",a.messageable_players);
+          })()'
+      - run: DRY=1 node scripts/update.mjs --summary-test "2026-12-16T13:30:00.000Z|USD|Core Retail Sales m/m" 2>&1 | tail -15
