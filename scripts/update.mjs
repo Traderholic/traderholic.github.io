@@ -205,7 +205,9 @@ async function fetchFFActuals(days) {
 const FXS_C = { US: 'US', EMU: 'EU', UK: 'GB', JP: 'JP', DE: 'DE', FR: 'FR', IT: 'IT', ES: 'ES', CN: 'CN' };
 // a few FXStreet names worded differently from ForexFactory's
 const fxsTitle = n => n.replace(/^Michigan /, 'UoM ').replace(/^UoM 1-year Consumer Inflation Expectations?/, 'UoM Inflation Expectations')
-  .replace(/Industrial Output/, 'Industrial Production');
+  .replace(/Industrial Output/, 'Industrial Production')
+  // FXStreet's "CPI ex Fresh Food" is ForexFactory's "Core CPI"; its US GDP price index carries no (QoQ) tag
+  .replace(/\bCPI ex Fresh Food\b/, 'Core CPI').replace(/^Gross Domestic Product Price Index$/, 'Gross Domestic Product Price Index (QoQ)');
 // Bank of England vote split, ForexFactory's order: hike-cut-unchanged (e.g. 6-0-3), built from FXStreet's three counts
 const VOTES = /Bank Rate Votes|Rate Votes/i;
 function votesFrom(e, fx) {
