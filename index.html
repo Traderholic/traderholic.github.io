@@ -1271,6 +1271,18 @@ function stockPhases(now){
     out.push({k:'post',open:i.close,close:zonedToUtc(y,m,d,i.early?17:20,'America/New_York')});});
   return out.sort((a,b)=>a.open-b.open);
 }
+// "الاثنين 05:00" or "اليوم 17:30" in Kuwait time
+function whenKw(t,now){return (kwDayName(t)!==kwDayName(now)||t-now>=864e5?kwDayName(t)+' ':'اليوم ')+kwFmt(t);}
+// Why US stocks are shut from now until `reopen` (empty for an ordinary overnight close)
+function stkClosedWhy(now,reopen){
+  if(!reopen||reopen-now<20*36e5)return '';
+  const names=[];let wk=false;
+  for(let t=now;t<reopen;t+=3*36e5){const p=partsIn('America/New_York',new Date(t)),iso=p.year+'-'+p.month+'-'+p.day;
+    if(p.weekday==='Sat'||p.weekday==='Sun')wk=true;
+    const h=(HOLIDAYS||[]).find(x=>x.c==='us'&&x.d===iso&&stockDay(iso)==='closed');
+    if(h){const n=h.n.replace(/\s*\(.*\)/,'');if(!names.includes(n))names.push(n);}}
+  return names.length?'عطلة '+names.join(' و')+(wk?' وعطلة نهاية الأسبوع':''):wk?'عطلة نهاية الأسبوع':'';
+}
 function renderStocks(now,kwMid,dayEnd){
   const inst=stockInstances(now),cur=inst.find(i=>now>=i.open&&now<i.close),nxt=inst.find(i=>i.open>now);
   const ph=stockPhases(now),curPh=ph.find(q=>now>=q.open&&now<q.close),nxtPh=ph.find(q=>q.open>now);
@@ -1279,18 +1291,19 @@ function renderStocks(now,kwMid,dayEnd){
   const regNext=nxt?(kwDayName(nxt.open)!==kwDayName(now)?kwDayName(nxt.open)+' ':'')+kwFmt(nxt.open):'';
   STK_TXT=cur?'الأسهم الأمريكية مفتوحة لين '+kwFmt(cur.close)
     :curPh?'الأسهم الأمريكية: '+PH[curPh.k]+' (سيولة أقل)'+(nxt?' · الدوام الرسمي '+regNext:'')
-    :hol?'الأسهم الأمريكية مغلقة اليوم ('+hol.n.replace(/\s*\(.*\)/,'')+')'
+    :hol?'الأسهم الأمريكية مغلقة اليوم ('+hol.n.replace(/\s*\(.*\)/,'')+')'+(nxt?' · الدوام الرسمي '+regNext:'')
     :nxt?'الأسهم الأمريكية تفتح '+regNext:'';
   const el=document.getElementById('s-stocks'),st=el.querySelector('[data-st]'),ref=cur||nxt||inst[inst.length-1];
   el.querySelector('[data-h]').textContent=kwFmt(ref.open)+' – '+kwFmt(ref.close);
   if(cur){el.classList.add('open');st.className='pill';st.textContent='الدوام الرسمي';
     el.querySelector('[data-cd]').innerHTML='يقفل بعد <b>'+dur(cur.close-now)+'</b>'+(cur.early?' · إغلاق مبكر اليوم':'');}
   else if(curPh){el.classList.remove('open');st.className='pill ext';st.textContent=PH[curPh.k];
-    el.querySelector('[data-cd]').innerHTML=PH[curPh.k]+' تنتهي بعد <b>'+dur(curPh.close-now)+'</b>'+(nxt?' · الدوام الرسمي بعد <b>'+dur(nxt.open-now)+'</b>':'');}
+    const after=ph.find(q=>q.open>=curPh.close),why2=after?stkClosedWhy(curPh.close,after.open):'';
+    el.querySelector('[data-cd]').innerHTML=PH[curPh.k]+' تنتهي بعد <b>'+dur(curPh.close-now)+'</b>'+(why2?' · بعدها مغلقة بسبب '+why2:'')+(nxt?' · الدوام الرسمي '+whenKw(nxt.open,now)+' (بعد <b>'+dur(nxt.open-now)+'</b>)':'');}
   else{el.classList.remove('open');st.className='pill off';
     const pause=!!(nxtPh&&nxtPh.k==='over'&&ph.some(q=>q.k==='post'&&now>=q.close&&now-q.close<3600e3));st.textContent=pause?'توقف يومي':'مغلقة';
-    el.querySelector('[data-cd]').innerHTML=nxtPh?((pause?'التوقف اليومي · ':'')+'التداول يرجع بعد <b>'+dur(nxtPh.open-now)+'</b> ('+PH[nxtPh.k]+(kwDayName(nxtPh.open)!==kwDayName(now)?' · يوم '+kwDayName(nxtPh.open):'')+')'):'';
-    if(hol)el.querySelector('[data-cd]').innerHTML='مغلقة اليوم بسبب '+hol.n.replace(/\s*\(.*\)/,'')+' · '+el.querySelector('[data-cd]').innerHTML;}
+    const why=nxtPh?stkClosedWhy(now,nxtPh.open):'';
+    el.querySelector('[data-cd]').innerHTML=(why?'مغلقة بسبب '+why+' · ':'')+(nxtPh?((pause?'التوقف اليومي · ':'')+'التداول يرجع '+whenKw(nxtPh.open,now)+' (بعد <b>'+dur(nxtPh.open-now)+'</b>) · '+PH[nxtPh.k]):'');}
   // full day schedule in Kuwait time (the trading day of `ref`)
   const day=ph.filter(q=>q.k!=='over'||true).filter(q=>{const r=ref;return q.close>r.open-12*3600e3&&q.open<r.close+5*3600e3});
   const has23=day.some(q=>q.k==='over');
@@ -1310,6 +1323,10 @@ function renderSessions(){
   const fx=fxOpen(now);
   let openNames=[],nextOpen=null;
   const todays={};
+  // Whole FX/gold market shut (US holiday halt or weekend): every session card says closed, why, and when it reopens
+  const fxH=fxHalts().filter(x=>!x.gold),haltNow=fxH.find(x=>now>=x.from&&now<x.to);
+  const shut=fx&&haltNow?{why:'عطلة '+haltNow.name+' في أمريكا',until:haltNow.to}:!fx?{why:'عطلة نهاية الأسبوع',until:nextFxOpen(now)}:null;
+  const LOCAL={asia:['cn','الصين في عطلة'],europe:['uk','بريطانيا في عطلة']};
   SESSIONS.forEach(s=>{
     const inst=instances(s,now);
     const cur=inst.find(i=>now>=i.open&&now<i.close);
@@ -1317,19 +1334,32 @@ function renderSessions(){
     const el=document.getElementById('s-'+s.id);
     const ref=cur||nxt||inst[inst.length-1];
     el.querySelector('[data-h]').textContent=kwFmt(ref.open)+' – '+kwFmt(ref.close);
-    const st=el.querySelector('[data-st]');
-    if(cur){
+    const st=el.querySelector('[data-st]');let cand=null;
+    if(shut){
+      el.classList.remove('open');st.className='pill off';st.textContent='مغلقة';
+      const r=shut.until&&inst.find(i=>i.close>shut.until),ro=r?Math.max(r.open,shut.until):null;
+      cand=ro;
+      el.querySelector('[data-cd]').innerHTML='مغلقة بسبب '+shut.why+(ro?' · ترجع تفتح '+whenKw(ro,now)+' (بعد <b>'+dur(ro-now)+'</b>)':'');
+    }else if(cur){
       el.classList.add('open');st.className='pill';st.textContent='مفتوحة';
-      el.querySelector('[data-cd]').innerHTML='تقفل بعد <b>'+dur(cur.close-now)+'</b>';
+      const lc=LOCAL[s.id],lh=lc&&(HOLIDAYS||[]).find(x=>(x.c===lc[0]||x.c==='eu'&&lc[0]==='uk')&&x.d<=kwToday()&&(x.e||x.d)>=kwToday());
+      el.querySelector('[data-cd]').innerHTML='تقفل بعد <b>'+dur(cur.close-now)+'</b>'+(lh?' · '+lc[1]+' اليوم · سيولة أقل':'');
       openNames.push(s.name);
     }else{
       el.classList.remove('open');st.className='pill off';st.textContent='مغلقة';
-      el.querySelector('[data-cd]').innerHTML=nxt?('تفتح بعد <b>'+dur(nxt.open-now)+'</b>'+(kwDayName(nxt.open)!==kwDayName(now)?' · يوم '+kwDayName(nxt.open):'')):'';
+      // next open that is not swallowed by an upcoming US holiday halt
+      let ro=null,hw=null;
+      for(const i of inst){if(i.close<=now)continue;let o=Math.max(i.open,now);const h=fxH.find(x=>o>=x.from&&o<x.to);
+        if(h){hw=h;if(h.to<i.close)o=h.to;else continue;}ro=o;break;}
+      cand=ro;
+      el.querySelector('[data-cd]').innerHTML=ro?((hw?'ما راح تفتح بسبب عطلة '+hw.name+' في أمريكا · ترجع تفتح ':'تفتح ')+whenKw(ro,now)+' (بعد <b>'+dur(ro-now)+'</b>)'):'';
     }
-    if(nxt&&(!nextOpen||nxt.open<nextOpen.t))nextOpen={t:nxt.open,name:s.name};
-    // timeline segments for the Kuwait calendar day
+    if(cand&&(!nextOpen||cand<nextOpen.t))nextOpen={t:cand,name:s.name};
+    // timeline segments for the Kuwait calendar day (US holiday halts cut out)
     const segs=[];
-    inst.forEach(i=>{const a=Math.max(i.open,kwMid),b=Math.min(i.close,dayEnd);if(b>a)segs.push([a,b]);});
+    inst.forEach(i=>{let parts=[[i.open,i.close]];
+      fxH.forEach(h=>{parts=parts.flatMap(([a,b])=>h.to<=a||h.from>=b?[[a,b]]:[[a,Math.min(b,h.from)],[Math.max(a,h.to),b]].filter(([x,y])=>y>x));});
+      parts.forEach(([x,y])=>{const a=Math.max(x,kwMid),b=Math.min(y,dayEnd);if(b>a)segs.push([a,b]);});});
     todays[s.id]=segs;
     const tr=tlRows.querySelector(`[data-tl="${s.id}"]`);
     tr.innerHTML=segs.map(([a,b])=>`<span class="tl-seg" style="left:${(a-kwMid)/864e5*100}%;width:${(b-a)/864e5*100}%;background:${s.color}"></span>`).join('');
@@ -1351,13 +1381,13 @@ function renderSessions(){
     wb.hidden=false;
     document.getElementById('weekendText').textContent='تداول الذهب والفوركس متوقف عند أغلب شركات التداول بسبب عطلة '+halt.name+' في أمريكا، ويرجع تقريباً '+(kwDayName(halt.to)!==kwDayName(now)?kwDayName(halt.to)+' ':'')+'الساعة '+kwFmt(halt.to)+' بتوقيت الكويت (بعد '+dur(halt.to-now)+'). الوقت بالضبط يختلف شوي من شركة لشركة. البتكوين شغّال 24/7.';
     dot.classList.add('off');
-    setStatus('الذهب والفوركس متوقف (عطلة أمريكية)','يرجع تقريباً '+(kwDayName(halt.to)!==kwDayName(now)?kwDayName(halt.to)+' ':'')+kwFmt(halt.to)+' بتوقيت الكويت');
+    setStatus('الذهب والفوركس مغلق (عطلة '+halt.name+' في أمريكا)','يرجع يفتح تقريباً '+whenKw(halt.to,now)+' بتوقيت الكويت (بعد '+dur(halt.to-now)+')');
   }else if(!fx){
     const no=nextFxOpen(now);
     wb.hidden=false;
     document.getElementById('weekendText').textContent='سوق الذهب والفضة مغلق لعطلة نهاية الأسبوع'+(no?'، ويفتح '+kwDayName(no)+' الساعة '+kwFmt(no)+' بتوقيت الكويت (بعد '+dur(no-now)+').':'.')+' البتكوين شغّال 24/7.';
     dot.classList.add('off');
-    setStatus('السوق مغلق (عطلة نهاية الأسبوع)','البتكوين فقط يتداول الحين');
+    setStatus('السوق مغلق (عطلة نهاية الأسبوع)',(no?'يرجع يفتح '+whenKw(no,now)+' بتوقيت الكويت (بعد '+dur(no-now)+') · ':'')+'البتكوين بس يتداول الحين');
   }else{
     wb.hidden=true;dot.classList.remove('off');
     if(openNames.length){
