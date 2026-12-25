@@ -26,6 +26,8 @@ async function writeIfChanged(path, obj, ignoreKey = 'updated') {
    TradingView's public economic calendar, checked on every run while a released event still lacks one. */
 const CURRENCIES = new Set(['USD', 'EUR', 'GBP', 'CNY', 'JPY', 'All']);
 const keyOf = e => e.d + '|' + e.c + '|' + e.t;
+// FOMC minutes release times (UTC) as listed on federalreserve.gov/newsevents — add each one once the Fed lists it
+const FOMC_MINUTES = ['2026-12-30T19:00:00.000Z'];
 async function fetchFF() {
   const events = [];
   for (const wk of ['thisweek', 'nextweek']) {
@@ -72,6 +74,13 @@ async function fetchFF() {
           const ev = { t: fxsTitle(x.name).trim(), c, d: new Date(t).toISOString(), i, f: fmt(x.consensus), p: fmt(x.revised ?? x.previous), pv: 1 };
           if (x.isAllDay) ev.m = 'All Day'; else if (x.isTentative) ev.m = 'Tentative';
           events.push(ev); k++;
+        }
+        // FXStreet's feed leaves out the FOMC minutes, a ForexFactory High event: add the dates the Fed has
+        // published (federalreserve.gov calendar, 2:00 p.m. New York) in ForexFactory's wording.
+        for (const d of FOMC_MINUTES) {
+          const t = Date.parse(d);
+          if (t < S.getTime() - DAY / 2 || t >= S.getTime() + 7 * DAY) continue;
+          if (!events.some(e => e.c === 'USD' && /Minutes/i.test(e.t) && Math.abs(Date.parse(e.d) - t) < DAY)) { events.push({ t: 'FOMC Meeting Minutes', c: 'USD', d, i: 'High', f: '', p: '', pv: 1 }); k++; }
         }
         console.log('calendar week from fxstreet (provisional)', S.toISOString().slice(0, 10), k);
       } catch (err) { console.log('calendar week fxstreet', String(err.message || err).slice(0, 120)); }
