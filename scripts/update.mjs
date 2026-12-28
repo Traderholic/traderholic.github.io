@@ -71,7 +71,11 @@ async function fetchFF() {
           if (!CURRENCIES.has(c) || !i || Number.isNaN(t) || !x.name) continue;
           const tv = { unit: x.unit === '%' ? '%' : '', scale: /^[KMBT]$/.test(x.potency || '') ? x.potency : '' };
           const fmt = v => (v == null || v === '' ? '' : fmtActual(+v, {}, tv) || '');
-          const ev = { t: fxsTitle(x.name).trim(), c, d: new Date(t).toISOString(), i, f: fmt(x.consensus), p: fmt(x.revised ?? x.previous), pv: 1 };
+          // FXStreet lists its own FOMC-minutes dates, sometimes wrong: only the Fed's dates (FOMC_MINUTES, below) are shown
+          if (/FOMC Minutes|Meeting Minutes/i.test(x.name) && c === 'USD') continue;
+          // euro-area member figures carry their country, as on ForexFactory (German CPI, French PMI, ...)
+          const pre = { DE: 'German ', FR: 'French ', IT: 'Italian ', ES: 'Spanish ' }[x.countryCode] || '';
+          const ev = { t: pre + fxsTitle(x.name).trim(), c, d: new Date(t).toISOString(), i, f: fmt(x.consensus), p: fmt(x.revised ?? x.previous), pv: 1 };
           if (x.isAllDay) ev.m = 'All Day'; else if (x.isTentative) ev.m = 'Tentative';
           events.push(ev); k++;
         }
@@ -414,7 +418,7 @@ function parseRss(xml, fallbackSource) {
   return out;
 }
 // Headline quality: drop local-market price pages, too-short or mostly-Latin titles (tickers, ads).
-const LOCAL_MKT = /شارك برأيك|(?:في|فى) (?:مصر|السعودية|الإمارات|الكويت|الأردن|المغرب|العراق|الجزائر|سوريا|لبنان|اليمن|قطر|عمان|عُمان|البحرين|تونس|ليبيا|السودان|فلسطين)|بالمصنعية|محلياً|المحلية/;
+const LOCAL_MKT = /شارك برأيك|(?:في|فى) (?:مصر|السعودية|الإمارات|الكويت|الأردن|المغرب|العراق|الجزائر|سوريا|لبنان|اليمن|قطر|عمان|عُمان|البحرين|تونس|ليبيا|السودان|فلسطين)|(?:في|فى) (?:صنعاء|عدن|القاهرة|الرياض|دبي|عمّان|بغداد)|بالمصنعية|محلياً|المحلية/;
 const cleanSrc = x => (x || '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '').split(/ : | - | \| /)[0].trim();
 const goodTitle = t => { const ws = t.split(/\s+/).filter(Boolean); if (ws.length < 5) return false; const lat = (t.match(/[A-Za-z]/g) || []).length, ar = (t.match(/[\u0600-\u06FF]/g) || []).length; return ar > lat * 1.5; };
 const bnews = q => `https://www.bing.com/news/search?q=${encodeURIComponent(q.replace(/\s*when:\S+/g, '').replace(/[()"]/g, ' ').replace(/\bOR\b/g, ' '))}&format=rss&setlang=ar&cc=SA&qft=sortbydate%3d%221%22`;
@@ -450,9 +454,9 @@ const FEEDS = {
 };
 const AR = /[\u0600-\u06FF]/;
 // sources written in another script (e.g. Hebrew outlets re-posting Arabic text) are not shown
-const BAD_SRC = /[\u0590-\u05FF\u0400-\u04FF]|Howl\.Link|mqalat|Vietnam\.vn|الاستاد|الرياضي|كورة|يلا كورة/i;
+const BAD_SRC = /[\u0590-\u05FF\u0400-\u04FF]|Howl\.Link|mqalat|Vietnam\.vn|الاستاد|الرياضي|كورة|يلا كورة|يلا نيوز|MEXC|WEEX|lavx|بالبلدي/i;
 // never market news, in any section (films, sport, …; "بتكوين آراء" = forming opinions, not Bitcoin)
-const OFF_TOPIC = /مارفل|فيلم|مسلسل|بتكوين آ|بتكوين رأ|بتكوين صور|كرة القدم|الدوري|المنتخب/;
+const OFF_TOPIC = /مارفل|فيلم|مسلسل|بتكوين آ|بتكوين رأ|بتكوين صور|كرة القدم|الدوري|المنتخب|حصان طروادة|ويندوز|كيفية شراء|دليل خطوة|إشهار الذمة|مجلس الوزراء|تاريخ الحي|ما هي|ما هو|الفرق بين/;
 // old articles re-surfacing with a fresh date: monthly archives, or a written date older than 2 days
 const ARCHIVE = /\[سجل|عدد (?:يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/;
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -464,16 +468,17 @@ function staleDate(t) {
 }
 // markets: must be about markets/the economy, never local prices or politics
 const MKT_MUST = /الأسهم|أسهم|سهم|وول ستريت|ناسداك|داو جونز|إس آند بي|ستاندرد آند بورز|مؤشر|المؤشرات|الفيدرالي|الفائدة|التضخم|الدولار|السندات|عوائد|البنك المركزي|البنوك المركزية|المركزي الأوروبي|بنك اليابان|بنك إنجلترا|النفط|برنت|الأسواق|العقود الآجلة|نيكي|الوظائف|البطالة|الاقتصاد الأمريكي|الركود|الين|اليورو|الإسترليني|الفوركس|الرسوم الجمركية|وول ستريت/;
-const MKT_NOT = /جنيه|ريال|درهم|دينار|ليرة|جورنال|تاسي|السعودية|المصرية|مصر|الكويت|دبي|أبوظبي|قطر|سندات خزانة بـ/;
+const MKT_NOT = /جنيه|ريال|درهم|دينار|ليرة|جورنال|تاسي|السعودي|المصرية|مصر|الكويت|دبي|أبوظبي|قطر|سندات خزانة بـ/;
 const GOLDY = /الذهب|الفضة|المعدن الأصفر|المعدن النفيس|الأونصة|الأوقية/, MKT_CORE = /الأسهم|أسهم|وول ستريت|ناسداك|داو جونز|مؤشر|النفط|الأسواق|العقود الآجلة/;
 function okNews(key, cfg, x) {
   if (!x || !x.t || BAD_SRC.test(x.s || '')) return false;
   if (LOCAL_MKT.test(x.t) || (cfg.exclude && cfg.exclude.test(x.t))) return false;
-  if (OFF_TOPIC.test(x.t) || ARCHIVE.test(x.t) || staleDate(x.t)) return false;
+  if (OFF_TOPIC.test(x.t) || ARCHIVE.test(x.t) || staleDate(x.t) || staleDecision(x.t)) return false;
   const ar = AR.test(x.t);
   if (ar && cfg.must && !cfg.must.test(x.t)) return false;
   if (ar && !goodTitle(x.t)) return false;
-  if (key === 'markets' && ar && (!MKT_MUST.test(x.t) || MKT_NOT.test(x.t) || (GOLDY.test(x.t) && !MKT_CORE.test(x.t)))) return false;
+  if (key === 'markets' && /Bitcoin|Coin|Crypto/i.test(x.s || '')) return false;
+  if (key === 'markets' && ar && (!MKT_MUST.test(x.t) || MKT_NOT.test(x.t) || (GOLDY.test(x.t) && !MKT_CORE.test(x.t)) || (/بيتكوين|البتكوين|العملات المشفرة|العملات الرقمية|كريبتو|Zcash|إيثريوم/.test(x.t) && !MKT_CORE.test(x.t)))) return false;
   return true;
 }
 // near-duplicate check: same story from different outlets
@@ -494,7 +499,21 @@ async function getRetry(url) {
   try { return await get(url, 10000); }
   catch (e) { if (!/^(429|5\d\d) /.test(String(e.message))) throw e; await sleep(2000); return get(url, 10000); }
 }
+// "the Fed raises rates…" is only news within two days of a Fed decision; outside that it is an old article resurfacing
+const BANK_DECISION = [
+  { re: /الفيدرالي|الاحتياطي الفيدرالي|المركزي الأمريكي|المركزي الأميركي/, ev: /Federal Funds Rate|FOMC Statement/ },
+  { re: /المركزي الأوروبي/, ev: /Main Refinancing Rate|Deposit Facility/ },
+  { re: /بنك إنجلترا|المركزي البريطاني/, ev: /Official Bank Rate/ },
+  { re: /بنك اليابان|المركزي الياباني/, ev: /BOJ Policy Rate/ }];
+const DECIDES = /(?:يرفع|يخفض|يخفّض|يثبت|يثبّت|يبقي|رفع|خفض|تثبيت)\s.*(?:الفائدة|أسعار الفائدة)/;
+let bankEvents = [];
+function staleDecision(t) {
+  if (!DECIDES.test(t)) return false;
+  for (const b of BANK_DECISION) if (b.re.test(t)) return !bankEvents.some(e => b.ev.test(e.t) && Math.abs(Date.parse(e.d) - Date.now()) < 2 * 86400000 && Date.parse(e.d) <= Date.now() + 3600000);
+  return false;
+}
 async function news() {
+  try { bankEvents = (await readJson('data/calendar.json')).events || []; } catch { bankEvents = []; }
   const path = 'data/news.json';
   const old = (await readJson(path)) || {};
   const out = { updated: new Date().toISOString() };
