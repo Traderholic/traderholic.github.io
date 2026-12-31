@@ -221,7 +221,9 @@ const fxsTitle = n => n.replace(/^Michigan /, 'UoM ').replace(/^UoM 1-year Consu
   .replace(/Industrial Output/, 'Industrial Production')
   // FXStreet's "CPI ex Fresh Food" is ForexFactory's "Core CPI"; its US GDP price index carries no (QoQ) tag
   .replace(/\bCPI ex Fresh Food\b/, 'Core CPI').replace(/^Gross Domestic Product Price Index$/, 'Gross Domestic Product Price Index (QoQ)')
-  .replace(/^Durable Goods Orders ex Transportation$/, 'Core Durable Goods Orders');
+  .replace(/^Durable Goods Orders ex Transportation$/, 'Core Durable Goods Orders')
+  // FHFA house prices: FXStreet's "Housing Price Index (MoM)" is ForexFactory's "HPI m/m"
+  .replace(/^Housing Price Index \(MoM\)$/, 'HPI m/m');
 // Bank of England vote split, ForexFactory's order: hike-cut-unchanged (e.g. 6-0-3), built from FXStreet's three counts
 const VOTES = /Bank Rate Votes|Rate Votes/i;
 function votesFrom(e, fx) {
