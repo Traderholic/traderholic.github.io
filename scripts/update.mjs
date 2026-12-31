@@ -420,7 +420,7 @@ function parseRss(xml, fallbackSource) {
   return out;
 }
 // Headline quality: drop local-market price pages, too-short or mostly-Latin titles (tickers, ads).
-const LOCAL_MKT = /شارك برأيك|(?:في|فى) (?:مصر|السعودية|الإمارات|الكويت|الأردن|المغرب|العراق|الجزائر|سوريا|لبنان|اليمن|قطر|عمان|عُمان|البحرين|تونس|ليبيا|السودان|فلسطين)|(?:في|فى) (?:صنعاء|عدن|القاهرة|الرياض|دبي|عمّان|بغداد)|بالمصنعية|محلياً|المحلية/;
+const LOCAL_MKT = /شارك برأيك|(?:في|فى) (?:مصر|السعودية|الإمارات|الكويت|الأردن|المغرب|العراق|الجزائر|سوريا|لبنان|اليمن|قطر|عمان|عُمان|البحرين|تونس|ليبيا|السودان|فلسطين)|(?:في|فى) (?:صنعاء|عدن|القاهرة|الرياض|دبي|عمّان|بغداد)|بالمصنعية|محلياً|محليًا|المحلية|السوق السعودية|السوق القطرية|السوق المصرية|السوق الكويتية|بالسوق|جرام الذهب|غرام الذهب|عيار 21|عيار 24/;
 const cleanSrc = x => (x || '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '').split(/ : | - | \| /)[0].trim();
 const goodTitle = t => { const ws = t.split(/\s+/).filter(Boolean); if (ws.length < 5) return false; const lat = (t.match(/[A-Za-z]/g) || []).length, ar = (t.match(/[\u0600-\u06FF]/g) || []).length; return ar > lat * 1.5; };
 const bnews = q => `https://www.bing.com/news/search?q=${encodeURIComponent(q.replace(/\s*when:\S+/g, '').replace(/[()"]/g, ' ').replace(/\bOR\b/g, ' '))}&format=rss&setlang=ar&cc=SA&qft=sortbydate%3d%221%22`;
@@ -475,7 +475,7 @@ const GOLDY = /الذهب|الفضة|المعدن الأصفر|المعدن ال
 function okNews(key, cfg, x) {
   if (!x || !x.t || BAD_SRC.test(x.s || '')) return false;
   if (LOCAL_MKT.test(x.t) || (cfg.exclude && cfg.exclude.test(x.t))) return false;
-  if (OFF_TOPIC.test(x.t) || ARCHIVE.test(x.t) || staleDate(x.t) || staleDecision(x.t)) return false;
+  if (OFF_TOPIC.test(x.t) || ARCHIVE.test(x.t) || staleDate(x.t) || staleDecision(x.t) || staleWallSt(x)) return false;
   const ar = AR.test(x.t);
   if (ar && cfg.must && !cfg.must.test(x.t)) return false;
   if (ar && !goodTitle(x.t)) return false;
@@ -507,8 +507,32 @@ const BANK_DECISION = [
   { re: /المركزي الأوروبي/, ev: /Main Refinancing Rate|Deposit Facility/ },
   { re: /بنك إنجلترا|المركزي البريطاني/, ev: /Official Bank Rate/ },
   { re: /بنك اليابان|المركزي الياباني/, ev: /BOJ Policy Rate/ }];
-const DECIDES = /(?:يرفع|يخفض|يخفّض|يثبت|يثبّت|يبقي|رفع|خفض|تثبيت)\s.*(?:الفائدة|أسعار الفائدة)/;
-let bankEvents = [];
+const DECIDES = /(?:يرفع|يخفض|يخفّض|يثبت|يثبّت|يبقي|رفع|خفض|تثبيت)\s.*(?:الفائدة|أسعار الفائدة)|ترقب قرار|قبيل قرار|انتظار قرار/;
+let bankEvents = [], spxDay = null;
+// Wall Street open/close headlines: only about the latest session, and a close headline must agree with the S&P 500's move
+const US_STOCKS = /وول ستريت|الأسهم الأمريكية|الأسهم الأميركية|الاسهم الامريكية|الأسهم الامريكية|المؤشرات الأمريكية|مؤشرات الأسهم الأمريكية|مؤشرات الاسهم الامريكية|أسواق الأسهم الأمريكية|مؤشرات أسواق الأسهم الأمريكية/;
+const AT_CLOSE = /تغلق|إغلاق|الإغلاق|الاغلاق|ختام تعاملات|ختام جلسة/, AT_OPEN = /مستهل|بداية تعاملات|بداية التعاملات|تفتتح|افتتاح|تفتح/;
+const UP_W = /ارتفاع|مرتفعة|مكاسب|ترتفع|صعود|تصعد|الأخضر/, DN_W = /منخفضة|تراجع|انخفاض|خسائر|تتراجع|هبوط|تهبط|الأحمر/;
+function usSessionEdge(hourUtc, minUtc) { // most recent weekday (not a US holiday) at that UTC time
+  const hol = new Set(bankEvents.filter(e => e.c === 'USD' && e.i === 'Holiday').map(e => e.d.slice(0, 10)));
+  let t = new Date(); t.setUTCHours(hourUtc, minUtc, 0, 0); if (t > Date.now()) t = new Date(t - 86400000);
+  for (let i = 0; i < 7 && (t.getUTCDay() === 0 || t.getUTCDay() === 6 || hol.has(t.toISOString().slice(0, 10))); i++) t = new Date(t - 86400000);
+  return t.getTime();
+}
+function staleWallSt(x) {
+  if (!US_STOCKS.test(x.t)) return false;
+  const pub = Date.parse(x.d);
+  if (AT_OPEN.test(x.t) && !AT_CLOSE.test(x.t)) { const o = usSessionEdge(14, 30); return pub < o - 30 * 60000 || (/الأسبوع/.test(x.t) && new Date(o).getUTCDay() !== 1); }
+  if (!AT_CLOSE.test(x.t)) return false;
+  const close = usSessionEdge(21, 0);
+  if (pub < close - 30 * 60000) return true;                     // about an earlier session
+  const open = usSessionEdge(14, 30);
+  if (spxDay != null && Math.abs(spxDay) >= 0.15 && open < close) { // market shut now: the recap's day move is that close
+    const up = UP_W.test(x.t), dn = DN_W.test(x.t);
+    if (up !== dn && (up ? spxDay < 0 : spxDay > 0)) return true;
+  }
+  return false;
+}
 function staleDecision(t) {
   if (!DECIDES.test(t)) return false;
   for (const b of BANK_DECISION) if (b.re.test(t)) return !bankEvents.some(e => b.ev.test(e.t) && Math.abs(Date.parse(e.d) - Date.now()) < 2 * 86400000 && Date.parse(e.d) <= Date.now() + 3600000);
@@ -516,6 +540,7 @@ function staleDecision(t) {
 }
 async function news() {
   try { bankEvents = (await readJson('data/calendar.json')).events || []; } catch { bankEvents = []; }
+  try { spxDay = ((await readJson('data/recap.json')).perf || []).find(p => p.k === 'SPX')?.d ?? null; } catch { spxDay = null; }
   const path = 'data/news.json';
   const old = (await readJson(path)) || {};
   const out = { updated: new Date().toISOString() };
